@@ -1507,6 +1507,14 @@ uint32 sub_80023C08(void)
   sub_8002439C();
   sub_8001F874();
   ob_draft_unresolved_call(0x8008DD9Cu, 1u, 0u);
+#if defined(AP_WEB)
+#if 0
+  ob_draft_unresolved_call(0x8008D0D8u, 5u, 0x800108C8u, 230u, 1u, 1u, 1u);
+  ob_draft_unresolved_call(0x8008D0D8u, 5u, 0x800108DCu, 147u, 1u, 1u, 2u);
+  ob_draft_unresolved_call(0x8008D0D8u, 5u, 0x800108ECu, 326u, 1u, 1u, 1u);
+#endif
+  ob_draft_unresolved_call(0x8008D0D8u, 5u, 0x80010900u, 1790u, 1u, 1u, 1u);
+#else
   ob_draft_unresolved_call(0x8008D0D8u, 5u, 0x800108C8u, 230u, 1u, 1u, 1u);
   if (!ob_draft_unresolved_call(0x80054440u, 1u, 3))
   {
@@ -1518,6 +1526,7 @@ uint32 sub_80023C08(void)
         ob_draft_unresolved_call(0x8008D0D8u, 5u, 0x80010900u, 1790u, 1u, 1u, 1u);
     }
   }
+#endif
   sub_80024D54(0x3FFFF);
   sub_80024320();
   sub_8001F874();

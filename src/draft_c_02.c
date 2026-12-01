@@ -1237,18 +1237,18 @@ sint32 sub_8004A048(uint32 a1, uint32 a2, sint32 a3, sint32 a4)
       sub_800455DC(v12, a4);
       v13 = r_u32((v10 + (19) * 4u));
       v14 = (sint32)((uint32)((sint32)r_u32((v12 + (30) * 4u))) + (uint32)(r_u32((v10 + (22) * 4u))));
-      if (((r_u32(a1) < (sint32)((uint32)(v14) + (uint32)(v13))) && ((sint32)((uint32)(v14) - (uint32)(v13)) < r_u32(a2))))
+      if (((r_s32(a1) < (sint32)((uint32)(v14) + (uint32)(v13))) && ((sint32)((uint32)(v14) - (uint32)(v13)) < r_s32(a2))))
       {
         v15 = r_u32((v10 + (21) * 4u));
         v16 = (sint32)((uint32)((sint32)r_u32((v12 + (32) * 4u))) + (uint32)(r_u32((v10 + (24) * 4u))));
-        if (((r_u32((a1 + (2) * 4u)) < (sint32)((uint32)(v16) + (uint32)(v15))) && ((sint32)((uint32)(v16) - (uint32)(v15)) < r_u32((a2 + (2) * 4u)))))
+        if (((r_s32((a1 + (2) * 4u)) < (sint32)((uint32)(v16) + (uint32)(v15))) && ((sint32)((uint32)(v16) - (uint32)(v15)) < r_s32((a2 + (2) * 4u)))))
         {
           v17 = r_u32((v10 + (20) * 4u));
           v18 = (sint32)((uint32)((sint32)r_u32((v12 + (31) * 4u))) + (uint32)(r_u32((v10 + (23) * 4u))));
-          if ((r_u32((a1 + (1) * 4u)) < (sint32)((uint32)(v18) + (uint32)(v17))))
+          if ((r_s32((a1 + (1) * 4u)) < (sint32)((uint32)(v18) + (uint32)(v17))))
           {
             result = (0u - (uint32)(1));
-            if (((sint32)((uint32)(v18) - (uint32)(v17)) < r_u32((a2 + (1) * 4u))))
+            if (((sint32)((uint32)(v18) - (uint32)(v17)) < r_s32((a2 + (1) * 4u))))
               break;
           }
         }

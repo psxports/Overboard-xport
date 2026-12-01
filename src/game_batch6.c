@@ -1,6 +1,7 @@
 #include "native_card.h"
 #include "xport.h"
 #include "psx.h"
+#include "native_runtime.h"
 #include "game_signatures.h"
 #include "native_extra_signatures.h"
 #include "draft_signatures.h"
@@ -301,7 +302,7 @@ uint32 ob_main_800184EC(void)
             }
         }
         ob_draft_unresolved_call(0x800188E8, 5, phase, message, submenu, selected, size);
-        while (r_u32(0x80077620)) {}
+        while (r_u32(0x80077620)) ob_native_pump();
         ob_draft_unresolved_call(0x8005C504, 1, 0);
         w_u32(0x8007754C, r_u32(0x8007737C));
         sub_8002CFA8();
