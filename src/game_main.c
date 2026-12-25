@@ -7,7 +7,7 @@
 #include "native_cd_toc.h"
 
 
-const uint32 xport_gpu_graph_type_address = 0x80075BECu;
+const uint32 xport_gpu_graph_type_address = 0u;
 
 void xport_main(void)
 {

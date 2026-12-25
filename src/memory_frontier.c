@@ -1,6 +1,22 @@
 #include "psx.h"
 #include "memory_frontier.h"
 
+HEAP_ACCOUNTING heap_accounting;
+uint16 resource_directory_count;
+
+uint32 ob_memory_query_statistics(HEAP_STATISTICS *output)
+{
+    FUNCTION_MARKER(0x800260C8u, "SLES_008.65");
+    uint32 head = r_u32(0x80077224u);
+    output->available = heap_accounting.available;
+    uint32 block = r_u32(head + 8u);
+    uint32 size = r_u32(block + 16u);
+    output->free_count = heap_accounting.free_count;
+    output->used_count = heap_accounting.used_count;
+    output->largest_payload = size - 4u;
+    return output->largest_payload;
+}
+
 uint32 ob_memory_init_groups(void)
 {
     FUNCTION_MARKER(0x80026460u, "SLES_008.65");
@@ -27,11 +43,11 @@ uint32 ob_memory_unlink_free(uint32 block)
     w_u32(block + 12u, 0u);
     w_u32(block + 8u, 0u);
     w_u8(block + 32u, flags & 0x7Fu);
-    uint32 available = r_u32(0x80077248u);
+    uint32 available = heap_accounting.available;
     uint32 size = r_u32(block + 16u);
-    uint32 count = r_u32(0x8007723Cu) - 1u;
-    w_u32(0x80077248u, available - 40u - size);
-    w_u32(0x8007723Cu, count);
+    uint32 count = heap_accounting.free_count - 1u;
+    heap_accounting.available = available - 40u - size;
+    heap_accounting.free_count = count;
     return count;
 }
 
@@ -45,8 +61,8 @@ uint32 ob_memory_insert_physical(uint32 block, uint32 previous, uint32 size)
     w_u32(previous + 4u, block);
     w_u32(next, block);
     w_u8(block + 32u, 0u);
-    uint32 count = r_u32(0x80077238u) + 1u;
-    w_u32(0x80077238u, count);
+    uint32 count = heap_accounting.block_count + 1u;
+    heap_accounting.block_count = count;
     return count;
 }
 
@@ -66,12 +82,12 @@ uint32 ob_memory_insert_free(uint32 block)
     w_u32(previous + 12u, block);
     w_u32(next + 8u, block);
     w_u8(block + 32u, 0x80u);
-    uint32 available = r_u32(0x80077248u);
+    uint32 available = heap_accounting.available;
     size = r_u32(block + 16u);
-    uint32 count = r_u32(0x8007723Cu) + 1u;
+    uint32 count = heap_accounting.free_count + 1u;
     available += 40u + size;
-    w_u32(0x80077248u, available);
-    w_u32(0x8007723Cu, count);
+    heap_accounting.available = available;
+    heap_accounting.free_count = count;
     return available;
 }
 
@@ -79,11 +95,11 @@ uint32 ob_memory_link_used(uint32 block)
 {
     FUNCTION_MARKER(0x800279A4u, "SLES_008.65");
     uint32 head = r_u32(0x80077228u);
-    uint32 count = r_u32(0x80077240u);
+    uint32 count = heap_accounting.used_count;
     uint32 next = r_u32(head + 12u);
     ++count;
     w_u32(block + 8u, head);
-    w_u32(0x80077240u, count);
+    heap_accounting.used_count = count;
     w_u32(block + 12u, next);
     w_u32(head + 12u, block);
     w_u32(next + 8u, block);
@@ -150,13 +166,4 @@ uint32 ob_memory_valid_slot_address(uint32 identifier)
     if (r_u32(slot) == 0u)
         return 0u;
     return slot;
-}
-
-uint32 ob_memory_set_slot_callback(uint32 identifier, uint32 callback)
-{
-    FUNCTION_MARKER(0x80027A74u, "SLES_008.65");
-    uint32 slot = ob_memory_valid_slot_address(identifier & 0xFFFFu);
-    uint32 object = r_u32(slot);
-    w_u32(object + 8u, callback);
-    return object;
 }

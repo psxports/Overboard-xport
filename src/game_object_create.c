@@ -1,3 +1,6 @@
+#include "actor_slots.h"
+#include "session.h"
+#include "collision_slots.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -27,8 +30,7 @@ uint32 ob_game_800BC3D8(uint32 owner, uint32 record, uint32 context)
         {
             saved_index = r_u16(record + 22u);
             w_u32(0x800D6758u, 0x800C32CCu);
-            w_u32(0x800C90CCu, 2000u);
-            w_u32(0x800C8344u, 2000u);
+            spawn_extents = (SPAWN_EXTENTS){2000u, 2000u};
             w_u32(0x800C8360u, 0x800A0278u);
             mode = 2u;
             selector = 0u;
@@ -37,8 +39,7 @@ uint32 ob_game_800BC3D8(uint32 owner, uint32 record, uint32 context)
         {
             saved_index = r_u16(record + 22u);
             w_u32(0x800D6758u, 0x800C331Cu);
-            w_u32(0x800C90CCu, 2000u);
-            w_u32(0x800C8344u, 625u);
+            spawn_extents = (SPAWN_EXTENTS){2000u, 625u};
             w_u32(0x800C8360u, 0x800AA390u);
             mode = 1u;
             selector = 0u;
@@ -47,8 +48,7 @@ uint32 ob_game_800BC3D8(uint32 owner, uint32 record, uint32 context)
         {
             w_u32(0x800D6758u, 0x800C35ECu);
             w_u32(0x800C8360u, 0x800A7440u);
-            w_u32(0x800C90CCu, 2000u);
-            w_u32(0x800C8344u, 1000u);
+            spawn_extents = (SPAWN_EXTENTS){2000u, 1000u};
             uint32 selected = r_u32(0x800C5584u);
             saved_index = r_u16(record + 22u);
             selector = r_u8(selected + 93u);
@@ -78,7 +78,7 @@ uint32 ob_game_800BC3D8(uint32 owner, uint32 record, uint32 context)
     default:
         break;
     }
-    if (r_s32(0x8007755Cu) > 0)
+    if ((sint32)collision_slots.available > 0)
     {
         uint32 size = ob_draft_unresolved_call(0x800BCBB8u, 1u, flags);
         sub_800262CC(object_cell, (sint32)size);
@@ -87,9 +87,9 @@ uint32 ob_game_800BC3D8(uint32 owner, uint32 record, uint32 context)
         uint32 object = r_u32(object_cell);
         if (object != 0u)
         {
-            w_u16(object + 326u, r_u32(0x800C8350u));
+            w_u16(object + 326u, pending_actor_slot);
             uint32 index = r_u16(record + 20u);
-            w_u32(0x800C8350u, 0xFFFFFFFFu);
+            pending_actor_slot = 0xFFFFFFFFu;
             w_u8(object + 339u, index);
             object = r_u32(object_cell);
             w_u32(object + 276u, flags);

@@ -15,7 +15,6 @@ static const OB_DATA_FILE ob_data_files[] = {
 #endif
     {"FRONT.BIN", 49412u, 65600u, 2048u, 0u},
     {"GAME.BIN", 49445u, 300879u, 2048u, 0u},
-    {"MOVIE.BIN", 49592u, 76552u, 2048u, 0u},
     {"RES.RDA", 25975u, 24916u, 2048u, 0u},
     {"RES.RDR", 25988u, 76u, 2048u, 0u},
     {"RES.RDT", 25989u, 43498036u, 2048u, 0u},

@@ -1,3 +1,8 @@
+#include "sound.h"
+#include "scene_matrices.h"
+#include "session.h"
+#include "native_runtime.h"
+#include "game_random.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -8,7 +13,7 @@ uint32 ob_game_800AE36C(uint32 descriptor, uint32 slot, uint32 time)
     FUNCTION_MARKER(0x800AE36Cu, "GAME.BIN");
     w_u32(0x800C5584u, descriptor);
     uint32 scaled = (descriptor - 0x800CBA00u) * 0xC4EC4EC5u;
-    w_u32(0x800C8350u, (uint32)((sint32)scaled >> 3));
+    pending_actor_slot = (uint32)((sint32)scaled >> 3);
     uint32 object = ob_game_800BC3D8(r_u32(0x80083E34u), descriptor + 32u, time);
     if (object == 0u)
         return 0u;
@@ -21,17 +26,21 @@ uint32 ob_game_800AE36C(uint32 descriptor, uint32 slot, uint32 time)
         uint32 type = r_u32(descriptor + 96u);
         if (type == 224u)
         {
-            uint32 random = ob_draft_unresolved_call(0x8001AFC8u, 0u);
+            uint32 random = scene_random15();
+            ob_native_pump();
             w_u32(descriptor + 60u, (uint32)((sint32)random / 64) - 256u);
-            random = ob_draft_unresolved_call(0x8001AFC8u, 0u);
+            random = scene_random15();
+            ob_native_pump();
             w_u32(descriptor + 64u, (uint32)((sint32)random / 64) - 256u);
             w_u16(descriptor + 50u, 256u);
         }
         else if (type == 238u)
         {
-            uint32 random = ob_draft_unresolved_call(0x8001AFC8u, 0u);
+            uint32 random = scene_random15();
+            ob_native_pump();
             w_u32(descriptor + 60u, (((random & 0x7FFFu) >> 8) - 64u) << 2);
-            random = ob_draft_unresolved_call(0x8001AFC8u, 0u);
+            random = scene_random15();
+            ob_native_pump();
             w_u32(descriptor + 64u, (((random & 0x7FFFu) >> 8) - 64u) << 2);
         }
         switch (r_u32(descriptor + 96u))
@@ -90,20 +99,11 @@ uint32 ob_game_800AE36C(uint32 descriptor, uint32 slot, uint32 time)
                 sub_800440B8(r_u32(child + 48u),
                     (uint32)(sint32)r_s16(r_u32(object + 48u) + 160u));
         }
-        uint32 velocity = ob_draft_scratch_acquire(12u);
-        uint32 x = r_u32(0x8008E590u);
-        uint32 y = r_u32(0x8008E594u);
-        uint32 z = r_u32(0x8008E598u);
-        w_u32(velocity, x);
-        w_u32(velocity + 4u, y);
-        w_u32(velocity + 8u, z);
-        w_u32(velocity, r_u32(descriptor + 60u));
-        w_u32(velocity + 8u, r_u32(descriptor + 64u));
-        sub_80045A7C(r_u32(object + 44u), time);
-        sub_80045A44(r_u32(object + 44u), velocity);
-        sub_80045B74(r_u32(object + 44u));
+        SCENE_VELOCITY velocity = {r_u32(descriptor + 60u), 0, r_u32(descriptor + 64u)};
+        ob_set_object_time(r_u32(object + 44u), time);
+        set_node_velocity(r_u32(object + 44u), velocity);
+        ob_invalidate_object_matrix(r_u32(object + 44u));
         w_u32(object + 28u, time);
-        ob_draft_scratch_release(velocity);
         break;
     }
     case 158u:
@@ -126,7 +126,7 @@ uint32 ob_game_800AE36C(uint32 descriptor, uint32 slot, uint32 time)
             uint32 node = (uint32)sub_800437C4(r_u32(r_u32(object + 44u) + 12u), 0x10086);
             uint32 matrix = ob_draft_unresolved_call(0x8004545Cu, 2u, node, time);
             sub_80029E80(0xFFFF8000u, matrix);
-            sub_80045B74(node);
+            ob_invalidate_object_matrix(node);
         }
         break;
     }
@@ -138,13 +138,13 @@ uint32 ob_game_800AE36C(uint32 descriptor, uint32 slot, uint32 time)
             break;
         uint32 attributes = r_u32(object + 108u);
         uint32 node = (uint32)sub_800437C4(r_u32(r_u32(object + 44u) + 12u), 0x1007B);
-        sub_80045A7C(node, time);
+        ob_set_object_time(node, time);
         uint32 matrix = ob_draft_scratch_acquire(18u);
         sub_80029E80(0xFFFF8000u, matrix);
         sub_80045848(node, matrix);
         w_u16(attributes + 10u, 0x8000u);
         node = (uint32)sub_800437C4(r_u32(r_u32(object + 44u) + 12u), 0x1007C);
-        sub_80045A7C(node, time);
+        ob_set_object_time(node, time);
         index = r_u8(record + 27u);
         uint32 entry = r_u32(0x80077198u) + (index << 4) - 16u;
         uint32 duration = (uint32)r_u8(entry + 7u) * 500u;
@@ -162,12 +162,12 @@ uint32 ob_game_800AE36C(uint32 descriptor, uint32 slot, uint32 time)
         uint32 animation = ob_draft_unresolved_call(0x800A9D9Cu, 4u, node, 0u, rate, 0u);
         w_u32(attributes + 16u, animation);
         w_u16(animation + 26u, 0u - phase);
-        uint32 voice = ob_draft_unresolved_call(0x80011A24u, 6u,
-            0x800683CCu, 255u, 256u, r_u32(object + 44u), time, 1u);
+        uint32 voice = sound_play_at_node(0x800683CCu, 255u, 256u, r_u32(object + 44u), time, 1u);
+        ob_native_pump();
         uint32 artic = r_u32(object + 44u);
         w_u16(object + 306u, voice);
         w_u8(object + 341u, 255u);
-        sub_80045B74(artic);
+        ob_invalidate_object_matrix(artic);
         ob_draft_scratch_release(matrix);
         break;
     }
@@ -178,18 +178,17 @@ uint32 ob_game_800AE36C(uint32 descriptor, uint32 slot, uint32 time)
                 sub_80045F20(object + 64u);
             w_u8(r_u32(object + 60u) + 54u, 1u);
             uint32 matrix = ob_draft_unresolved_call(0x8004545Cu, 2u, r_u32(object + 44u), time);
-            uint32 random = ob_draft_unresolved_call(0x8001AFC8u, 0u);
+            uint32 random = scene_random15();
+            ob_native_pump();
             sub_80029E80((random & 0x1FFFu) + 4096u, matrix);
             sub_80045848(r_u32(object + 44u), matrix);
-            uint32 position = ob_draft_scratch_acquire(12u);
-            sub_800453C4(r_u32(object + 44u), time, position);
-            w_u32(position + 4u, 0xFFFFF600u);
-            sub_800458B4(r_u32(object + 44u), position, time);
-            sub_80045B74(r_u32(object + 44u));
+            SCENE_POSITION position = advance_node_position(r_u32(object + 44u), time);
+            position.y = 0xFFFFF600u;
+            set_node_position(r_u32(object + 44u), position, time);
+            ob_invalidate_object_matrix(r_u32(object + 44u));
             sub_80046544(r_u32(object + 52u));
             ob_draft_unresolved_call(0x8004E66Cu, 1u, r_u32(r_u32(object + 136u) + 60u));
             ob_draft_unresolved_call(0x800AC338u, 1u, object);
-            ob_draft_scratch_release(position);
         }
         break;
     }

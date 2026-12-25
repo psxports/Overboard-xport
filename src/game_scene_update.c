@@ -1,17 +1,26 @@
+#include "scene_matrices.h"
+#include "actor_slots.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
 #include "native_runtime.h"
 
-void ob_game_800A2D74(uint32 time)
+SCENE_POSITION boss_home;
+
+uint32 set_boss_home(SCENE_POSITION position)
+{
+    FUNCTION_MARKER(0x800A2D4Cu, "GAME.BIN");
+    boss_home = position;
+    return position.x;
+}
+
+void restore_boss_position(uint32 time)
 {
     FUNCTION_MARKER(0x800A2D74u, "GAME.BIN");
     uint32 object = r_u32(0x800C8358u);
     if (object == 0u) return;
-    uint32 x = r_u32(0x800C84E0u);
-    uint32 z = r_u32(0x800C84E8u);
-    if ((x | z) == 0u) return;
-    sub_800458B4(r_u32(object + 44u), 0x800C84E0u, time);
+    if ((boss_home.x | boss_home.z) == 0u) return;
+    set_node_position(r_u32(object + 44u), boss_home, time);
     object = r_u32(0x800C8358u);
     uint32 type = r_u32(object + 292u);
     if (type == 32u)

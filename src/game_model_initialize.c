@@ -1,3 +1,4 @@
+#include "scene_matrices.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -30,5 +31,5 @@ uint32 ob_game_800AD4D0(uint32 object, uint32 properties, uint32 context)
     uint32 shape = sub_80043E3C(object, payload);
     w_u32(object + 48u, shape);
     ob_memory_release_reference(r_u32(properties + 12u));
-    return sub_80045A44(r_u32(object + 44u), 0x8006C160u);
+    return set_node_velocity(r_u32(object + 44u), (SCENE_VELOCITY){0});
 }

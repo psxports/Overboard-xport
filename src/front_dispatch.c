@@ -1,7 +1,15 @@
+#include "navigation.h"
+#include "world_grid.h"
+#include "actor_slots.h"
+#include "boss_turrets.h"
+#include "controls.h"
+#include "game_camera.h"
+#include "session.h"
+#include "profiler.h"
+#include <string.h>
 #include "front_signatures.h"
 #include "native_runtime.h"
 #include "game_signatures.h"
-#include "movie_player.h"
 #include "decomp_208_signatures.h"
 
 static uint32 loaded_overlay = UINT32_MAX;
@@ -24,14 +32,35 @@ uint32 ob_native_event_dispatch(uint32 target, uint32 owner, uint32 context, uin
 
 void ob_native_overlay_loaded(uint32 index)
 {
-    if (index > 2u) ob_native_missing(0x800170F8u, 2u, index);
+    if (index > 1u) ob_native_missing(0x800170F8u, 1u, index);
+    if (index == 1u)
+    {
+        memset(&level_hud, 0, sizeof(level_hud));
+        pending_actor_slot = 0;
+        actor_schedule = (ACTOR_SCHEDULE){0};
+        spawn_extents = (SPAWN_EXTENTS){0};
+        boss_home = (SCENE_POSITION){0};
+        memset(actor_slots, 0, sizeof(actor_slots));
+        actor_sequence = (ACTOR_SEQUENCE){.next_slot_serial = 1};
+        reset_level_lighting();
+        reset_camera_presets();
+        boss_turrets_reset();
+        navigation_reset();
+        player_target = (ACTOR_TARGET){0};
+        slot_target = (ACTOR_TARGET){0};
+        steering_target = (ACTOR_TARGET){0};
+        memset(&terrain_window, 0, sizeof(terrain_window));
+        memset(player_inputs, 0, sizeof(player_inputs));
+        memset(&game_profiler, 0, sizeof(game_profiler));
+    }
+    else
+        arena_weapon = 0;
     loaded_overlay = index;
 }
 
 uint32 ob_native_front_dispatch(uint32 target, uint32 count, const uint32 *args)
 {
     if (loaded_overlay == 1u) return ob_native_game_dispatch(target, count, args);
-    if (loaded_overlay == 2u) return ob_native_movie_dispatch(target, count, args);
     if (loaded_overlay != 0u) ob_native_missing(target, 0u, loaded_overlay);
     switch (target)
     {
@@ -179,9 +208,6 @@ uint32 ob_native_front_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x80092D30u:
         if (count < 1) ob_native_missing(target, 1u, count);
         return (uint32)ob_front_80092D30((uint32)args[0]);
-    case 0x80092DACu:
-        if (count < 3) ob_native_missing(target, 3u, count);
-        return (uint32)ob_front_80092DAC((uint32)args[0], (uint32)args[1], (uint32)args[2]);
     case 0x80092E84u:
         if (count < 1) ob_native_missing(target, 1u, count);
         return (uint32)ob_front_80092E84((uint32)args[0]);
@@ -270,66 +296,14 @@ uint32 ob_native_front_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x80094B7Cu:
         if (count < 2) ob_native_missing(target, 2u, count);
         return (uint32)ob_front_80094B7C((uint32)args[0], (uint32)args[1]);
-    case 0x80094C68u:
-        if (count < 4) ob_native_missing(target, 4u, count);
-        return (uint32)ob_front_80094C68((uint32)args[0], (uint32)args[1], (uint32)args[2], (uint32)args[3]);
-    case 0x80094DFCu:
-        if (count < 4) ob_native_missing(target, 4u, count);
-        return (uint32)ob_front_80094DFC((uint32)args[0], (uint32)args[1], (uint32)args[2], (uint32)args[3]);
-    case 0x80094FB0u:
-        if (count < 3) ob_native_missing(target, 3u, count);
-        ob_front_80094FB0((uint32)args[0], (uint32)args[1], (uint32)args[2]);
-        return 0u;
     case 0x80095094u:
         return (uint32)ob_front_80095094();
-    case 0x80095D1Cu:
-        if (count < 2) ob_native_missing(target, 2u, count);
-        return (uint32)ob_front_80095D1C((uint32)args[0], (uint32)args[1]);
-    case 0x80095DF0u:
-        if (count < 3) ob_native_missing(target, 3u, count);
-        return (uint32)ob_front_80095DF0((uint32)args[0], (uint32)args[1], (uint32)args[2]);
-    case 0x80095F9Cu:
-        if (count < 3) ob_native_missing(target, 3u, count);
-        return (uint32)ob_front_80095F9C((uint32)args[0], (uint32)args[1], (uint32)args[2]);
-    case 0x800962A4u:
-        if (count < 3) ob_native_missing(target, 3u, count);
-        return (uint32)ob_front_800962A4((uint32)args[0], (uint32)args[1], (uint32)args[2]);
-    case 0x80096550u:
-        if (count < 4) ob_native_missing(target, 4u, count);
-        return (uint32)ob_front_80096550((uint32)args[0], (uint32)args[1], (uint32)args[2], (uint32)args[3]);
-    case 0x80096B8Cu:
-        if (count < 2) ob_native_missing(target, 2u, count);
-        return (uint32)ob_front_80096B8C((uint32)args[0], (uint32)args[1]);
-    case 0x80096CECu:
-        if (count < 2) ob_native_missing(target, 2u, count);
-        return (uint32)ob_front_80096CEC((uint32)args[0], (uint32)args[1]);
     case 0x80096E3Cu:
         if (count < 1) ob_native_missing(target, 1u, count);
         return (uint32)ob_front_80096E3C((uint32)args[0]);
     case 0x80096EDCu:
         if (count < 1) ob_native_missing(target, 1u, count);
         return (uint32)ob_front_80096EDC((uint32)args[0]);
-    case 0x80097094u:
-        if (count < 1) ob_native_missing(target, 1u, count);
-        return (uint32)ob_front_80097094((uint32)args[0]);
-    case 0x80097114u:
-        if (count < 2) ob_native_missing(target, 2u, count);
-        return (uint32)ob_front_80097114((uint32)args[0], (uint32)args[1]);
-    case 0x800971D0u:
-        if (count < 1) ob_native_missing(target, 1u, count);
-        return (uint32)ob_front_800971D0((uint32)args[0]);
-    case 0x800971F0u:
-        if (count < 1) ob_native_missing(target, 1u, count);
-        return (uint32)ob_front_800971F0((uint32)args[0]);
-    case 0x80097210u:
-        if (count < 1) ob_native_missing(target, 1u, count);
-        return (uint32)ob_front_80097210((uint32)args[0]);
-    case 0x80097458u:
-        if (count < 1) ob_native_missing(target, 1u, count);
-        return (uint32)ob_front_80097458((uint32)args[0]);
-    case 0x800974E4u:
-        if (count < 3) ob_native_missing(target, 3u, count);
-        return (uint32)ob_front_800974E4((uint32)args[0], (uint32)args[1], (uint32)args[2]);
     case 0x8009789Cu:
         if (count < 1) ob_native_missing(target, 1u, count);
         return (uint32)ob_front_8009789C((uint32)args[0]);
@@ -395,11 +369,8 @@ uint32 ob_native_front_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x80099890u:
         if (count < 2) ob_native_missing(target, 2u, count);
         return (uint32)ob_front_80099890((uint32)args[0], (uint32)args[1]);
-    case 0x800999D8u:
-        if (count < 3) ob_native_missing(target, 3u, count);
-        return (uint32)ob_front_800999D8((uint32)args[0], (uint32)args[1], (uint32)args[2]);
     case 0x80099AF4u:
-        return (uint32)ob_front_80099AF4();
+        return (uint32)arena_options_menu();
     case 0x8009A248u:
         if (count < 3) ob_native_missing(target, 3u, count);
         return (uint32)ob_front_8009A248((uint32)args[0], (uint32)args[1], (uint32)args[2]);

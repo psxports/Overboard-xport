@@ -1,3 +1,4 @@
+#include "game_camera.h"
 #include "psx.h"
 #include "draft_signatures.h"
 #include "game_signatures.h"
@@ -7,7 +8,7 @@
 void ob_game_800B45F4(uint32 object)
 {
     FUNCTION_MARKER(0x800B45F4, "GAME.BIN");
-    ob_game_800b45fc(object, r_u32(0x800C8300));
+    ob_game_800b45fc(object, game_camera.flags);
 }
 
 uint32 ob_game_800b45fc(uint32 object, uint32 flags)

@@ -15,6 +15,8 @@ static uint32 timer_delivering;
 
 void ob_native_timers_init(void)
 {
+    psx_root_counter_bind(0u, 0u);
+    psx_native_irq_spu_bus_bind();
     timer_time = xport_timer_get();
     timer_fraction = 0u;
     timer_configured = 0u;
@@ -126,6 +128,7 @@ uint32 ob_native_timers_get(uint32 counter)
 
 uint32 ob_native_timers_start(uint32 counter)
 {
+    StartRCnt(counter);
     uint32 index = (uint16)counter;
     ob_native_timers_poll();
     if (index >= 3u) return 0u;
@@ -136,6 +139,7 @@ uint32 ob_native_timers_start(uint32 counter)
 
 uint32 ob_native_timers_stop(uint32 counter)
 {
+    psx_root_counter_stop(counter);
     uint32 index = (uint16)counter;
     ob_native_timers_poll();
     if (index >= 3u) return 1u;

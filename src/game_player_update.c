@@ -1,3 +1,6 @@
+#include "sound.h"
+#include "scene_matrices.h"
+#include "world_grid.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -9,18 +12,18 @@ uint32 ob_game_800B4874(uint32 object, uint32 time)
     uint32 player = r_u32(object + 108u);
     uint32 elapsed = time - r_u32(object + 28u);
     uint32 storage = ob_draft_scratch_acquire(52u);
-    uint32 position = storage, offset_position = storage + 12u, descriptor = storage + 24u;
+    uint32 descriptor = storage + 24u;
     uint32 target, result, matrix, transition, state, desired, index, table, node, value;
     uint32 volume, sound, heading_time;
     sint32 height, candidate = -1, remaining, delta;
     if (r_u32(player + 92u) != 0u)
     {
-        sub_800453C4(r_u32(object + 44u), time, position);
-        height = (sint32)ob_draft_unresolved_call(0x800B50C4u, 4u,
-            r_u32(position), r_u32(position + 4u), r_u32(position + 8u), time);
-        w_u32(position + 4u, (uint32)height);
-        if (height < 0) w_u32(position + 4u, 0u);
-        sub_800458B4(r_u32(r_u32(player + 92u) + 44u), position, time);
+        SCENE_POSITION position = advance_node_position(r_u32(object + 44u), time);
+        height = terrain_height(position.x, position.z);
+        ob_native_pump();
+        position.y = (uint32)height;
+        if (height < 0) position.y = 0u;
+        set_node_position(r_u32(r_u32(player + 92u) + 44u), position, time);
     }
     else
     {
@@ -30,14 +33,14 @@ uint32 ob_game_800B4874(uint32 object, uint32 time)
     if (r_u32(player + 96u) != 0u)
     {
         ob_draft_unresolved_call(0x800944C4u, 1u, time);
-        sub_800453C4(r_u32(object + 44u), time, offset_position);
+        SCENE_POSITION offset_position = advance_node_position(r_u32(object + 44u), time);
         matrix = r_u32(0x800775D0u);
-        w_u32(offset_position, r_u32(offset_position) - (uint32)((sint32)r_s16(matrix + 4u) >> 5));
-        w_u32(offset_position + 4u, r_u32(offset_position + 4u) - (uint32)((sint32)r_s16(matrix + 10u) >> 5));
+        offset_position.x = offset_position.x - (uint32)((sint32)r_s16(matrix + 4u) >> 5);
+        offset_position.y = offset_position.y - (uint32)((sint32)r_s16(matrix + 10u) >> 5);
         value = (uint32)(sint32)r_s16(matrix + 16u);
-        w_u32(offset_position + 4u, r_u32(offset_position + 4u) + 1200u);
-        w_u32(offset_position + 8u, r_u32(offset_position + 8u) - (uint32)((sint32)value >> 5));
-        sub_800458B4(r_u32(r_u32(player + 96u) + 44u), offset_position, time);
+        offset_position.y = offset_position.y + 1200u;
+        offset_position.z = offset_position.z - (uint32)((sint32)value >> 5);
+        set_node_position(r_u32(r_u32(player + 96u) + 44u), offset_position, time);
         ob_draft_unresolved_call(0x800B41FCu, 2u, object, player + 68u);
     }
     transition = r_u8(player + 45u);
@@ -56,7 +59,10 @@ uint32 ob_game_800B4874(uint32 object, uint32 time)
                     {
                         if (r_u32(player + 96u) == 0u)
                         {
-                            sub_800453C4(r_u32(object + 44u), time, descriptor);
+                            SCENE_POSITION spawn_origin = advance_node_position(r_u32(object + 44u), time);
+                            w_u32(descriptor, spawn_origin.x);
+                            w_u32(descriptor + 4, spawn_origin.y);
+                            w_u32(descriptor + 8, spawn_origin.z);
                             /* TODO Other original 28-byte descriptor fields are indeterminate here */
                             w_u32(descriptor + 12u, 166u);
                             result = ob_game_800BC3D8(r_u32(0x80083E34u), descriptor, time);
@@ -97,7 +103,8 @@ remove_attachment:
                 if (sound != 0xFFFFFFFFu)
                 {
                     /* TODO Original1195C carries an unset a1 into exceptional sound ownership paths */
-                    ob_draft_unresolved_call(0x8001195Cu, 1u, sound);
+                    sound_stop_voice(sound);
+                    ob_native_pump();
                     w_u16(object + 306u, 0xFFFFu);
                 }
                 sound = r_u32(0x800C5B0Cu + r_u8(player + 46u) * 4u);
@@ -107,7 +114,7 @@ remove_attachment:
                     w_u32(player + 100u, sound);
                     value = (uint32)(sint32)r_s16(0x800C5B20u + state * 2u);
                     value = (uint32)((sint32)value / 2);
-                    result = sub_80011984(r_u32(player + 100u),
+                    result = sound_play_resource(r_u32(player + 100u),
                         (uint32)(sint32)r_s16(0x800C5B2Cu + state * 2u), 15u, 15u, value, 0u, 1u);
                     w_u16(object + 306u, (uint16)result);
                 }
@@ -123,7 +130,8 @@ remove_attachment:
         state = r_u8(player + 46u);
         if (state == 1u)
         {
-            ob_draft_unresolved_call(0x80011D80u, 2u, (uint32)(sint32)r_s16(object + 306u), volume);
+            sound_adjust_pitch((uint32)(sint32)r_s16(object + 306u), volume);
+            ob_native_pump();
             state = r_u8(player + 46u);
         }
         if (state == 3u)
@@ -170,7 +178,7 @@ remove_attachment:
                 else
                 {
                     w_u8(player + 45u, 255u);
-                    sub_80011984(0x80066620u, 128u, 15u, 15u, 256u, 0u, 0u);
+                    sound_play_resource(0x80066620u, 128u, 15u, 15u, 256u, 0u, 0u);
                 }
                 w_u8(player + 47u, 0u);
                 w_u32(player + 36u, 0u);
@@ -184,8 +192,7 @@ remove_attachment:
             candidate = (sint32)r_u32(r_u32(object + 44u) + 84u) < 6500 ? 450 : 0;
         else
         {
-            sub_800453C4(r_u32(object + 44u), time, descriptor);
-            if ((sint32)r_u32(descriptor + 4u) > 0)
+            if ((sint32)advance_node_position(r_u32(object + 44u), time).y > 0)
                 candidate = (sint32)(r_u32(player + 56u) - 50u);
         }
         heading_time = r_u32(player + 40u);
@@ -195,12 +202,14 @@ remove_attachment:
             {
                 value = 5500u - r_u32(player + 36u);
                 w_u32(player + 40u, (heading_time + (uint32)((sint32)value >> 2)) & 0xFFFFFFFEu);
-                ob_draft_unresolved_call(0x80011D80u, 2u, (uint32)(sint32)r_s16(object + 306u), 128u);
+                sound_adjust_pitch((uint32)(sint32)r_s16(object + 306u), 128u);
+                ob_native_pump();
             }
             else
             {
                 w_u32(player + 40u, (heading_time + (uint32)((sint32)r_u32(player + 36u) >> 2)) | 1u);
-                ob_draft_unresolved_call(0x80011D80u, 2u, (uint32)(sint32)r_s16(object + 306u), 256u);
+                sound_adjust_pitch((uint32)(sint32)r_s16(object + 306u), 256u);
+                ob_native_pump();
             }
         }
     }
@@ -221,8 +230,7 @@ remove_attachment:
     }
     goto finish;
 sample_height:
-    sub_800453C4(r_u32(object + 44u), time, descriptor);
-    if ((sint32)r_u32(descriptor + 4u) > 0)
+    if ((sint32)advance_node_position(r_u32(object + 44u), time).y > 0)
         candidate = (sint32)(r_u32(player + 56u) - 50u);
 finish:
     if ((sint32)time >= (sint32)r_u32(r_u32(object + 124u) + 8u) && candidate != -1)

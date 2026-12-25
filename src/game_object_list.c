@@ -1,3 +1,4 @@
+#include "actor_slots.h"
 #include "psx.h"
 #include "draft_signatures.h"
 #include "game_signatures.h"
@@ -24,11 +25,11 @@ uint32 ob_game_800AEF70(uint32 record)
     if (result != 0u)
     {
         uint32 previous = r_u32(0x800C84ECu);
-        uint32 count = r_u16(0x800C8364u);
+        uint32 count = actor_schedule.linked_count;
         w_u32(0x800C84ECu, record);
         result = count + 1u;
         w_u32(record + 76u, previous);
-        w_u16(0x800C8364u, result);
+        actor_schedule.linked_count = (uint16)result;
     }
     return result;
 }

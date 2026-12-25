@@ -1,3 +1,14 @@
+#include "native_heap.h"
+#include "collision_slots.h"
+#include "sprite_packets.h"
+#include "memory_frontier.h"
+#include "world_grid.h"
+#include "session.h"
+#include "scene_matrices.h"
+#include "sound.h"
+#include "game_clock.h"
+#include "frame.h"
+#include "fixed_angles.h"
 #include "draft_signatures.h"
 #include "native_runtime.h"
 #include "native_cd_toc.h"
@@ -21,7 +32,7 @@ uint32 sub_80031FEC(void)
   w_u16(0x80077550u, 0);
   w_u16(0x80077346u, 0);
   w_u16(0x800775a2u, 0);
-  w_u16(0x80077638u, 0);
+  clip_queue.object_count = 0;
   do
   {
     w_u16((uint32)(v3), v1);
@@ -59,7 +70,7 @@ uint32 sub_8004CDF4(uint32 a1, uint32 a2)
 uint32 sub_800170F8(uint32 a1)
 {
     FUNCTION_MARKER(0x800170f8u, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_80055D74 */
+    if (a1 > 1u) ob_native_missing(0x800170F8u, 1u, a1);
   sint32 v1;
   uint32 v2;
   uint32 v3;
@@ -67,7 +78,7 @@ uint32 sub_800170F8(uint32 a1)
   w_u32(0x80065ff8u, a1);
   w_u32(0x80065ffcu, (sint32)r_u32(0x800117c4u));
   v1 = a1;
-  ob_draft_unresolved_call(0x80055d74u, 0u);
+  cd_init();
   v2 = ((0x8006600cu + (v1) * 4u));
   v3 = ((0x80066000u + (v1) * 4u));
   do
@@ -102,42 +113,6 @@ uint32 sub_8002D98C(uint32 a1)
 }
 
 
-uint32 sub_80021A38(uint32 a1)
-{
-    FUNCTION_MARKER(0x80021a38u, "SLES_008.65");
-  sint32 result;
-  uint32 incoming_result;
-  if ((a1 == 1))
-    incoming_result = sub_80026694((0x8006c0d4u), 196608, 0);
-  else
-  {
-    w_u32(0x8006c0d4u, ((sint32)((uint32)((sint32)((uint32)((sint32)r_u32((0x80065ffcu + (0) * 4u))) + (uint32)((sint32)r_u32((0x80065ffcu + ((sint32)((uint32)((sint32)r_u32(0x80065ff8u)) + (uint32)(1))) * 4u))))) + (uint32)(3)) & 0xFFFFFFFC));
-    incoming_result = r_u32(0x8006C0D4u);
-  }
-  result = ob_fill_words(r_u32(0x8006C0D4u), 196608u, 0u, incoming_result);
-  w_u32(0x8008444C, a1);
-  return result;
-}
-
-
-uint32 sub_80051450(uint32 a1, uint32 a2)
-{
-    FUNCTION_MARKER(0x80051450u, "SLES_008.65");
-    sint32 x = r_s32(a1);
-    sint32 divisor = r_s32(0x800775CCu);
-    sint32 z;
-    sint32 cell_x;
-    /* Original BREAK exceptions stop invalid signed division */
-    if (divisor == 0)
-        return ob_native_missing_value(0x80051450u, "BREAK 7 signed division by zero");
-    if (divisor == -1 && (uint32)x == 0x80000000u)
-        return ob_native_missing_value(0x80051450u, "BREAK 6 signed division overflow");
-    cell_x = x / divisor;
-    z = r_s32(a1 + 8u);
-    if (divisor == -1 && (uint32)z == 0x80000000u)
-        return ob_native_missing_value(0x80051450u, "BREAK 6 signed division overflow");
-    return sub_800514E4((uint32)cell_x, (uint32)(z / divisor), a2);
-}
 
 
 uint32 sub_800271EC(uint32 a1, uint32 a2)
@@ -168,91 +143,24 @@ uint32 sub_800271EC(uint32 a1, uint32 a2)
 }
 
 
-uint32 sub_800231E4(void)
+uint32 draw_frame_rate(void)
 {
     FUNCTION_MARKER(0x800231E4u, "SLES_008.65");
-    uint32 result;
-    if (r_s8(0x8008AE68u) != 0)
+    if (show_fps)
     {
-        sint32 elapsed = (sint32)(r_u32(0x800882BCu) - r_u32(0x80078DC4u));
-        uint32 text = ob_draft_scratch_acquire(24u);
+        sint32 elapsed = (sint32)(simulation_ms - fps_previous_ms);
+        char text[24];
         if (elapsed <= 0)
             elapsed = 1;
-        ob_draft_unresolved_call(0x80064028u, 3u, text, 0x80010880u,
-                                 (uint32)(1000 / elapsed));
-        ob_append_text_glyphs(text, 282u, 13u);
-        ob_draft_scratch_release(text);
+        snprintf(text, sizeof(text), "fps:%d", 1000 / elapsed);
+        ob_native_pump();
+        ob_append_text_glyphs(text, 282, 13);
     }
-    result = r_u32(0x800882BCu);
-    w_u32(0x80078DC4u, result);
-    return result;
+    fps_previous_ms = simulation_ms;
+    return fps_previous_ms;
 }
 
 
-uint32 sub_80054264(void)
-{
-    FUNCTION_MARKER(0x80054264u, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_80063FD8 */
-    /* TODO: Bind external adapter for sub_80065AC4 */
-    /* TODO: Bind external adapter for sub_80065AE4 */
-    /* TODO: Bind external adapter for sub_80059CA8 */
-  sint32 result;
-  result = (sint32)((uint32)((sint32)r_u32(0x80073a38u)) + (uint32)(1));
-  w_u32(0x80073a38u, result);
-  if ((result == 1))
-  {
-    ob_draft_unresolved_call(0x80063fd8u, 3u, (sint32)(0u - (uint32)(2146960896)), 0, 128);
-    ob_draft_unresolved_call(0x80063fd8u, 3u, (sint32)(0u - (uint32)(2146925800)), 0, 128);
-    sub_8005491C();
-    w_u32(0x80084440, sub_80054A24(0x80053e2cu, 60));
-    ob_draft_unresolved_call(0x80065ac4u, 4u, (sint32)(0u - (uint32)(2146907352)), 34, (sint32)(0u - (uint32)(2146906480)), 34);
-    ob_draft_unresolved_call(0x80065ae4u, 0u);
-    ob_draft_unresolved_call(0x80059ca8u, 1u, 0);
-    result = (sint32)r_u32(0x80084440);
-    w_u32((uint32)(((uint32)((sint32)r_u32(0x80084440)) + (uint32)(12))), 0);
-    w_u32((uint32)((sint32)((uint32)(result) + (uint32)(16))), 0);
-  }
-  return result;
-}
-
-
-uint32 sub_8001E1E0(void)
-{
-    FUNCTION_MARKER(0x8001e1e0u, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_80062EE8 */
-    uint32 local_objects = ob_draft_scratch_acquire(8u);
-  sint32 v0;
-  sint32 v1;
-  sint32 v2;
-  sint32 v3;
-  sint32 v4;
-  sint32 result;
-  ;
-  sint16 v7;
-  sint16 v8;
-  v0 = 0;
-  v1 = 0;
-  v2 = (sint32)(0u - (uint32)(2146989068));
-  v3 = (sint32)(0u - (uint32)(2146989072));
-  do
-  {
-    w_u32(((local_objects + 0u) + (0) * 4u), (sint32)((uint32)(1) << (uint32)(v0)));
-    w_u32(((local_objects + 0u) + (1) * 4u), 3);
-    v4 = r_u32((uint32)(v3));
-    v3 = ((uint32)(v3) + (uint32)(8));
-    ++v0;
-    v7 = v4;
-    v8 = r_u32((uint32)(v2));
-    w_u32((uint32)((sint32)((uint32)(v1) - (uint32)(2146991448))), (sint16)(v4));
-    w_u32((uint32)((sint32)((uint32)(v1) - (uint32)(2146991444))), v8);
-    v2 = ((uint32)(v2) + (uint32)(8));
-    ob_draft_unresolved_call(0x80062ee8u, 1u, (local_objects + 0u));
-    result = ((sint32)(v0) < (sint32)(24));
-    v1 = ((uint32)(v1) + (uint32)(28));
-  }
-  while (((sint32)(v0) < (sint32)(24)));
-  { uint32 draft_return = result; ob_draft_scratch_release(local_objects);  return draft_return; }
-}
 
 
 uint32 sub_80046CDC(uint32 a1)
@@ -312,7 +220,7 @@ void sub_8004A48C(uint32 a1)
 }
 
 
-uint32 sub_80034910(uint32 a1)
+uint32 load_texture_pair(uint32 a1)
 {
     FUNCTION_MARKER(0x80034910u, "SLES_008.65");
   sint32 v2;
@@ -348,9 +256,10 @@ uint32 sub_800444F4(uint32 a1, uint32 a2)
   uint32 result;
   v4 = r_u32((uint32)(((uint32)(a1) + (uint32)(52))));
   sub_800454BC(v4);
-  sub_800455DC(v4, a2);
+  update_node_position(v4, a2);
   sub_8002F9C4(((uint32)(a1) + (uint32)(64)), (sint32)((uint32)(v4) + (uint32)(54)));
-  sub_8002FAA8((uint32)(((uint32)(a1) + (uint32)(64))), (uint32)((sint32)((uint32)(v4) + (uint32)(108))));
+  SCENE_POSITION position = {r_u32((uint32)v4 + 108u), r_u32((uint32)v4 + 112u), r_u32((uint32)v4 + 116u)};
+  set_geometry_translation((uint32)a1 + 64u, position);
   v5 = r_u32((uint32)(((uint32)(a1) + (uint32)(148))));
   v6 = r_u32((uint32)(((uint32)(a1) + (uint32)(152))));
   v7 = r_u16((uint32)(((uint32)(a1) + (uint32)(160))));
@@ -384,8 +293,8 @@ uint32 sub_80046D98(uint32 a1)
   v3 = (uint32)((sint32)((uint32)((sint32)r_u32(0x80077140u)) + (uint32)(v2)));
   v4 = (uint32)((sint32)((uint32)((sint32)r_u32(0x80077148u)) + (uint32)(v2)));
   v5 = (sint32)((uint32)(v1) + (uint32)(1));
-  result = ((sint32)((sint32)r_u32(0x80077260u)) < (sint32)((sint32)((uint32)(v1) + (uint32)(1))));
-  for (i = (sint32)((uint32)(8) * (uint32)(v1)); ((sint32)((sint32)r_u32(0x80077260u)) >= (sint32)(v5)); ((v3 += 4u)))
+  result = ((sint32)((sint32)(uint32)collision_slots.highest) < (sint32)((sint32)((uint32)(v1) + (uint32)(1))));
+  for (i = (sint32)((uint32)(8) * (uint32)(v1)); ((sint32)((sint32)(uint32)collision_slots.highest) >= (sint32)(v5)); ((v3 += 4u)))
   {
     v8 = (sint32)r_u32(v3);
     if ((sint32)r_u32(v3))
@@ -397,69 +306,13 @@ uint32 sub_80046D98(uint32 a1)
       sub_80047450((uint32)v8, a1, v9, previous_flags);
     }
     ((v4 += 4u));
-    result = ((sint32)((sint32)r_u32(0x80077260u)) < (sint32)(++v5));
+    result = ((sint32)((sint32)(uint32)collision_slots.highest) < (sint32)(++v5));
   }
 
   return result;
 }
 
 
-uint32 sub_8001DBCC(uint32 a1)
-{
-    FUNCTION_MARKER(0x8001dbccu, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_800610B0 */
-    /* TODO: Bind external adapter for sub_80062B54 */
-    /* TODO: Bind external adapter for sub_80062A78 */
-    /* Reserve the complete SDK object even though mask 3 selects only master volume */
-    uint32 local_objects = ob_draft_scratch_acquire((uint32)sizeof(SpuCommonAttr));
-  sint32 v2;
-  sint32 v3;
-  sint32 v4;
-  sint32 v5;
-  sint32 result;
-  ;
-  ;
-  ;
-  sub_800602D0();
-  ob_draft_unresolved_call(0x800610b0u, 2u, 128, (sint32)(0u - (uint32)(2146990112)));
-  w_u32(local_objects + 0u, 3);
-  w_u16(local_objects + 4u, 16320);
-  w_u16(local_objects + 6u, 16320);
-  ob_draft_unresolved_call(0x80062b54u, 1u, (local_objects + 0u));
-  ob_draft_unresolved_call(0x80062a78u, 1u, 0);
-  v2 = 0;
-  v3 = 0;
-  do
-  {
-    w_u32((uint32)((sint32)((uint32)(v3) - (uint32)(2146994016))), 0);
-    w_u32((uint32)((sint32)((uint32)(v3) - (uint32)(2146994012))), 0);
-    w_u32((uint32)((sint32)((uint32)(v3) - (uint32)(2146994008))), 0);
-    w_u32((uint32)((sint32)((uint32)(v3) - (uint32)(2146994004))), 0);
-    ++v2;
-    v3 = ((uint32)(v3) + (uint32)(20));
-  }
-  while (((sint32)(v2) < (sint32)(128)));
-  v4 = 0;
-  v5 = 0;
-  do
-  {
-    w_u32((uint32)((sint32)((uint32)(v5) - (uint32)(2146991456))), 0);
-    w_u32((uint32)((sint32)((uint32)(v5) - (uint32)(2146991452))), 0);
-    w_u32((uint32)((sint32)((uint32)(v5) - (uint32)(2146990780))), 0);
-    w_u8((uint32)((sint32)((uint32)(v5) - (uint32)(2146990764))), (sint32)(0u - (uint32)(1)));
-    w_u8((uint32)((sint32)((uint32)(v5) - (uint32)(2146990763))), (sint32)(0u - (uint32)(1)));
-    ++v4;
-    v5 = ((uint32)(v5) + (uint32)(28));
-  }
-  while (((sint32)(v4) < (sint32)(24)));
-  result = 1;
-  w_u8(0x8006c00fu, 0);
-  w_u8(0x8006c00cu, 1);
-  w_u8(0x80078BEC, a1);
-  w_u8(0x8006c00du, 0);
-  w_u8(0x8006c011u, 0);
-  { uint32 draft_return = result; ob_draft_scratch_release(local_objects);  return draft_return; }
-}
 
 
 void sub_8005F998(void)
@@ -478,109 +331,6 @@ void sub_8005F998(void)
   sub_80022CD4();
 }
 
-
-uint32 sub_80021B20(uint32 handle)
-{
-    FUNCTION_MARKER(0x80021B20u, "SLES_008.65");
-    uint32 image = ob_draft_scratch_acquire(0x2038u);
-    uint32 source;
-    w_u32(0x80073514u, 1u);
-    while (r_u32(0x80073514u)) ob_native_pump();
-    if (r_u32(handle) & 3u)
-        source = sub_800257CC(handle);
-    else
-    {
-        source = r_u32(handle);
-        w_u16(source - 6u, r_u16(source - 6u) + 1u);
-        source = r_u32(handle);
-    }
-    w_u16(image, r_u16(source));
-    w_u16(image + 2u, r_u16(source + 2u));
-    uint32 payload = source + 12u;
-    uint32 palette = payload + 2u * r_u16(source + 8u);
-    w_u32(image + 0x2024u, payload);
-    w_u32(image + 0x202Cu, palette);
-    w_u32(image + 0x2030u, r_u32(0x8006C0D4u) + 196608u);
-    w_u32(image + 0x2028u, palette + 2u * r_u16(source + 10u));
-    w_u16(image + 0x2034u, r_u16(source + 4u));
-    w_u16(image + 0x2036u, r_u16(source + 6u));
-    sub_80021D80(image);
-    uint32 result = sub_800257A0(handle);
-    ob_draft_scratch_release(image);
-    return result;
-}
-
-
-uint32 sub_800251E8(uint32 a1)
-{
-    FUNCTION_MARKER(0x800251e8u, "SLES_008.65");
-  sint32 v2;
-  sint32 v3;
-  sint32 v4;
-  uint32 i;
-  sint32 v6;
-  uint32 v8;
-  sub_800256CC(a1);
-  sub_8002679C(a1, 1);
-  v2 = r_u32(a1);
-  v3 = 1;
-  v4 = r_u32((uint32)(((uint32)(r_u32(a1)) + (uint32)(12))));
-  for (i = (uint32)(((uint32)(r_u32(a1)) + (uint32)(20))); (v3 < (sint32)r_u32((uint32)((sint32)((uint32)(v2) + (uint32)(8))))); ++v3)
-  {
-    v6 = (sint32)r_u32(i);
-    if (((sint32)r_u32(((i += 4u) - 4u)) != 1))
-    {
-      v8 = (uint32)(sub_80027DF8((uint16)(v3)));
-      if (((r_u32(v8) & 3) == 0))
-        sub_80026758(v8);
-      w_u32(v8, v6);
-    }
-  }
-
-  sub_800267C4(a1, 1);
-  sub_80026758(a1);
-  return v4;
-}
-
-
-uint32 sub_800552D4(uint32 a1, uint32 a2, uint32 a3)
-{
-    FUNCTION_MARKER(0x800552d4u, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_80055884 */
-    /* TODO: Bind external adapter for sub_800558B4 */
-    /* TODO: Bind external adapter for sub_80056048 */
-    /* TODO: Bind external adapter for sub_80055894 */
-    /* TODO: Bind external adapter for sub_80058A98 */
-    /* TODO: Bind external adapter for sub_80058BA0 */
-    /* TODO: Bind external adapter for sub_80059CA8 */
-    uint32 local_objects = ob_draft_scratch_acquire(8u);
-  sint32 v5;
-  sint32 v6;
-  sint32 result;
-  ;
-  ;
-  ;
-  (w_u32(0x800771e8u, ((sint32)r_u32(0x800771e8u) + 1u)), (sint32)r_u32(0x800771e8u));
-  sub_80054E08(a1, (local_objects + 0u), (local_objects + 1u), (local_objects + 2u));
-  w_u8(((local_objects + 2u) + (1) * 1u), 0);
-  v5 = ob_draft_unresolved_call(0x80055884u, 4u, (sint32)(0u - (uint32)(268435453)), 32, 0x2000, 0);
-  v6 = ob_draft_unresolved_call(0x80055884u, 4u, (sint32)(0u - (uint32)(268435453)), 0x8000, 0x2000, 0);
-  ob_draft_unresolved_call(0x800558b4u, 1u, v5);
-  ob_draft_unresolved_call(0x800558b4u, 1u, v6);
-  ob_draft_unresolved_call(0x80056048u, 3u, 2, (local_objects + 0u), 0);
-  ob_draft_unresolved_call(0x80055894u, 1u, v5);
-  ob_draft_unresolved_call(0x80055894u, 1u, v6);
-  ob_draft_unresolved_call(0x80058a98u, 3u, a3, a2, 128);
-  while (1)
-  {
-    result = ob_draft_unresolved_call(0x80058ba0u, 2u, 1, 0);
-    if (((sint32)(result) <= (sint32)(0)))
-      break;
-    ob_draft_unresolved_call(0x80059ca8u, 1u, 0);
-  }
-
-  { uint32 draft_return = result; ob_draft_scratch_release(local_objects);  return draft_return; }
-}
 
 
 uint32 sub_8004735C(uint32 a1, uint32 a2)
@@ -645,7 +395,8 @@ uint32 sub_8004EEF4(uint32 input, uint32 output)
         w_u32(locals + 52u + axis * 4u, (uint32)coordinate);
     }
     ob_draft_unresolved_call(0x8005F428u, 1u, locals + 32u);
-    ob_draft_unresolved_call(0x8005F398u, 1u, 0x8008C8A8u);
+    SetRotMatrix(&view_rotation);
+    ob_native_pump();
     sub_8005F488(r_u32(r_u32(0x800770C0u) + 8u));
     ob_draft_unresolved_call(0x8005F888u, 4u,
         0x800771ACu, output, locals + 64u, locals + 68u);
@@ -687,49 +438,8 @@ uint32 sub_8004E3B0(void)
 }
 
 
-uint32 sub_8001FC60(void)
-{
-    FUNCTION_MARKER(0x8001fc60u, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_80056048 */
-    uint32 local_objects = ob_draft_scratch_acquire(8u);
-  sint32 result;
-  ;
-  result = (uint8)((sint8)r_u8(0x8006c012u));
-  if ((sint8)r_u8(0x8006c012u))
-  {
-    sint32 track = ob_native_cd_audio_track();
-    if (track <= 0 || track > 99)
-      ob_native_missing(0x8001FC60u, 1u, (uint32)track);
-    /* This caller consumes only the current track byte of GetlocP */
-    w_u8(local_objects, (uint8)(((uint32)track / 10u << 4u) | ((uint32)track % 10u)));
 
-    if (((sint32)r_u32(0x80078DB8) >= (sint32)((uint32)((sint32)((uint32)(10) * (uint32)(((uint8)((sint8)r_u8(((local_objects + 0u) + (0) * 1u))) >> 4)))) + (uint32)(((sint8)r_u8(((local_objects + 0u) + (0) * 1u)) & 0xF)))))
-    {
-      result = ((uint8)((sint8)r_u8(0x8006c013u)) | 2);
-      w_u8(0x8006c013u, ((uint32)((sint8)r_u8(0x8006c013u)) | (uint32)(2u)));
-    }
-    else
-    {
-      if (((((sint8)r_u8(0x8006c013u) & 1) != 0) && (((sint8)r_u8(0x8006c013u) & 2) != 0)))
-      {
-        w_u8(0x8006c013u, ((uint32)((sint8)r_u8(0x8006c013u)) & (uint32)(~2u)));
-        ob_draft_unresolved_call((sint32)r_u32(0x80084A4C), 0u);
-      }
-      if (!r_u8(0x80078DBC))
-        sub_8001DF58(0);
-      while ((ob_draft_unresolved_call(0x80056048u, 3u, 2, (sint32)((uint32)((sint32)((uint32)(4) * (uint32)((sint32)r_u32(0x80078DB8)))) - (uint32)(2146988880)), 0) != 1))
-        ;
-
-      do
-        result = ob_draft_unresolved_call(0x80056048u, 3u, 3, 0, 0);
-      while ((result != 1));
-    }
-  }
-  { uint32 draft_return = result; ob_draft_scratch_release(local_objects);  return draft_return; }
-}
-
-
-uint32 sub_80045D70(uint32 a1)
+uint32 dispatch_due_events(uint32 a1)
 {
     FUNCTION_MARKER(0x80045d70u, "SLES_008.65");
     /* TODO Resolve the frozen release helper ABI without inventing unused incoming carriers */
@@ -756,7 +466,7 @@ uint32 sub_80045D70(uint32 a1)
       sub_80043C94(i);
       if (!(sint32)r_u32((i + (3) * 4u)))
         ob_draft_unresolved_call(0x80043C6Cu, 1u, i);
-      w_u32(0x80077334u, v5);
+      event_time_ms = v5;
       result = ob_native_event_dispatch(v6, v4, v7, v5, i);
     }
     else
@@ -768,7 +478,7 @@ uint32 sub_80045D70(uint32 a1)
     }
   }
 
-  w_u32(0x80077334u, a1);
+  event_time_ms = a1;
   return result;
 }
 
@@ -781,7 +491,7 @@ uint32 sub_8004434C(uint32 a1, uint32 a2, uint32 a3)
     w_u16(a1 + 60u, a3);
     if (result)
     {
-        sub_800444F4(a1, r_u32(0x80077448u));
+        sub_800444F4(a1, view_sample_time);
         uint32 descriptor = ob_draft_scratch_acquire(24u);
         uint32 flags = a2 | r_u16(a1 + 56u);
         w_u16(descriptor, flags);
@@ -860,15 +570,15 @@ uint32 sub_80043EAC(uint32 a1, uint32 a2, uint32 a3)
 uint32 sub_80016390(uint32 sprite, uint32 position, uint32 x_offset, uint32 y_offset)
 {
     FUNCTION_MARKER(0x80016390u, "SLES_008.65");
-    uint32 phase = r_u8(0x8006C231u);
+    uint32 phase = game_session.level;
     uint32 result = (phase + 1u) & 3u;
     uint32 table;
     sint32 world_x, world_z, projected_x, projected_y;
     sint32 high_x, high_z, scale;
     if (result == 0u)
         return result;
-    world_x = (sint32)(r_u32(position) + r_u32(0x80077458u));
-    world_z = (sint32)(r_u32(0x80077468u) - r_u32(position + 8u));
+    world_x = (sint32)(r_u32(position) + world_grid.origin_x);
+    world_z = (sint32)(world_grid.origin_z - r_u32(position + 8u));
     high_x = (sint32)(((sint64)world_x * 0x68DB8BADLL) >> 32);
     high_z = (sint32)(((sint64)world_z * 0x68DB8BADLL) >> 32);
     table = 0x80065F98u + (phase - (phase >> 2)) * 6u;
@@ -887,84 +597,46 @@ uint32 sub_80016390(uint32 sprite, uint32 position, uint32 x_offset, uint32 y_of
 }
 
 
-uint32 sub_8004D634(uint32 map)
-{
-    FUNCTION_MARKER(0x8004D634u, "SLES_008.65");
-    uint32 row = 0x80077438u;
-    uint32 row_output = 0x80084AB8u;
-    uint32 result;
-    for (uint32 y = 0u; y < 3u; ++y, row += 2u, row_output += 4u)
-    {
-        uint32 column = 0x80077430u;
-        uint32 column_output = 0x80084AA8u;
-        result = (uint32)(sint32)r_s8(row);
-        if ((sint32)result == -1)
-            return result;
-        for (uint32 x = 0u; x < 3u; ++x, column += 2u, column_output += 4u)
-        {
-            sint32 cx = r_s8(column);
-            sint32 cy = r_s8(row);
-            uint32 index;
-            uint32 cell;
-            uint32 collision;
-            if (cx == -1)
-                break;
-            index = (uint32)cx + (uint32)cy * (uint32)(sint32)r_s16(map + 4u);
-            cell = r_u32(map + 12u) + 2u * index;
-            collision = sub_8004DAA4((uint32)cx, (uint32)cy, 0u, 0u);
-            if ((sint32)collision != -1)
-            {
-                sub_8004A908(index & 255u);
-                sub_8004D76C(cell, row, column, (sint32)row_output,
-                            (sint32)column_output, (sint32)collision);
-            }
-        }
-        result = y + 1u < 3u;
-    }
-    return result;
-}
-
-
 uint32 sub_800354C8(uint32 a1)
 {
     FUNCTION_MARKER(0x800354C8u, "SLES_008.65");
     uint32 count = r_u16(a1 + 10u);
     w_u32(0x80077598u, a1);
-    w_u16(0x80077388u, count);
-    w_u16(0x800775F0u, r_u16(a1 + 14u));
-    w_u16(0x800775A4u, r_u16(a1 + 12u));
-    w_u16(0x80077410u, r_u16(a1 + 16u));
-    w_u16(0x800775A6u, r_u16(a1 + 18u));
+    mesh_state.vertex_count = (uint16)(count);
+    mesh_state.polygon_count = r_u16(a1 + 14u);
+    mesh_state.edge_count = r_u16(a1 + 12u);
+    mesh_state.stream_count = r_u16(a1 + 16u);
+    mesh_state.indexed_attributes = r_u16(a1 + 18u);
     uint32 bytes = 4u * count;
-    if (bytes >= r_u32(0x8007759Cu))
+    if (bytes >= geometry_scratch_remaining)
         w_u32(0x80077574u, sub_8002D98C(bytes));
     else
     {
-        w_u32(0x8007759Cu, r_u32(0x8007759Cu) - bytes);
+        geometry_scratch_remaining = geometry_scratch_remaining - bytes;
         uint32 cursor = r_u32(0x80077530u);
         w_u32(0x80077574u, cursor);
         w_u32(0x80077530u, cursor + bytes);
     }
-    bytes = (2u * (r_u16(0x800775F0u) + 3u * r_u16(a1)) + 3u) & 0xFFFFFFFCu;
-    if (bytes >= r_u32(0x8007759Cu))
+    bytes = (2u * (mesh_state.polygon_count + 3u * r_u16(a1)) + 3u) & 0xFFFFFFFCu;
+    if (bytes >= geometry_scratch_remaining)
         w_u32(0x800775E4u, sub_8002D98C(bytes));
     else
     {
-        w_u32(0x8007759Cu, r_u32(0x8007759Cu) - bytes);
+        geometry_scratch_remaining = geometry_scratch_remaining - bytes;
         uint32 cursor = r_u32(0x80077530u);
         w_u32(0x800775E4u, cursor);
         w_u32(0x80077530u, cursor + bytes);
     }
-    bytes = 4u * r_u16(0x80077410u);
+    bytes = 4u * mesh_state.stream_count;
     uint32 result;
-    if (bytes >= r_u32(0x8007759Cu))
+    if (bytes >= geometry_scratch_remaining)
     {
         result = sub_8002D98C(bytes);
         w_u32(0x800773A4u, result);
     }
     else
     {
-        w_u32(0x8007759Cu, r_u32(0x8007759Cu) - bytes);
+        geometry_scratch_remaining = geometry_scratch_remaining - bytes;
         uint32 cursor = r_u32(0x80077530u);
         w_u32(0x800773A4u, cursor);
         result = cursor + bytes;
@@ -973,86 +645,6 @@ uint32 sub_800354C8(uint32 a1)
     w_u32(0x80077628u, 0u);
     return result;
 }
-
-uint32 sub_80029B70(uint32 vector, uint32 matrix, uint32 output)
-{
-    FUNCTION_MARKER(0x80029B70u, "SLES_008.65");
-    sint32 x = (sint32)r_u32(vector);
-    int64_t product = (int64_t)x * (int64_t)r_s16(matrix);
-    uint32 first = (uint32)((uint64_t)product >> 14);
-    sint32 y = (sint32)r_u32(vector + 4u);
-    product = (int64_t)y * (int64_t)r_s16(matrix + 6u);
-    uint32 sum = (uint32)((uint64_t)product >> 14) + first;
-    sint32 z = (sint32)r_u32(vector + 8u);
-    product = (int64_t)z * (int64_t)r_s16(matrix + 12u);
-    sum = (uint32)((uint64_t)product >> 14) + sum;
-    w_u32(output, sum);
-
-    /* Reload each matrix field after the preceding output store */
-    product = (int64_t)x * (int64_t)r_s16(matrix + 2u);
-    first = (uint32)((uint64_t)product >> 14);
-    product = (int64_t)y * (int64_t)r_s16(matrix + 8u);
-    sum = (uint32)((uint64_t)product >> 14) + first;
-    product = (int64_t)z * (int64_t)r_s16(matrix + 14u);
-    sum = (uint32)((uint64_t)product >> 14) + sum;
-    w_u32(output + 4u, sum);
-
-    product = (int64_t)x * (int64_t)r_s16(matrix + 4u);
-    first = (uint32)((uint64_t)product >> 14);
-    product = (int64_t)y * (int64_t)r_s16(matrix + 10u);
-    sum = (uint32)((uint64_t)product >> 14) + first;
-    product = (int64_t)z * (int64_t)r_s16(matrix + 16u);
-    uint32 result = (uint32)((uint64_t)product >> 32) << 18;
-    sum = (uint32)((uint64_t)product >> 14) + sum;
-    w_u32(output + 8u, sum);
-    return result;
-}
-
-uint32 sub_80034768(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9, uint32 a10, uint32 a11, uint32 a12)
-{
-    FUNCTION_MARKER(0x80034768u, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_8005C504 */
-    /* TODO: Bind external adapter for sub_8005C7C8 */
-    /* TODO: Bind external adapter for sub_8005B76C */
-    uint32 local_objects = ob_draft_scratch_acquire(8u);
-  sint32 v15;
-  sint32 v16;
-  sint32 v17;
-  sint16 v18;
-  sint32 v19;
-  sint32 result;
-  ;
-  ;
-  w_u32(local_objects + 0u, ((uint32)((sint32)r_u32(local_objects + 0u)) & ~((uint32)65535u << 0) | (((uint32)(a2) & 65535u) << 0)));
-  w_u32(local_objects + 0u, ((uint32)((sint32)r_u32(local_objects + 0u)) & ~((uint32)65535u << 16) | (((uint32)(a3) & 65535u) << 16)));
-  w_u32(local_objects + 4u, ((uint32)((sint32)r_u32(local_objects + 4u)) & ~((uint32)65535u << 0) | (((uint32)(a4) & 65535u) << 0)));
-  w_u32(local_objects + 4u, ((uint32)((sint32)r_u32(local_objects + 4u)) & ~((uint32)65535u << 16) | (((uint32)(a9) & 65535u) << 16)));
-  if ((sint32)r_u32(0x80077464u))
-  {
-    w_u32(0x80077478u, (sint32)r_u32(local_objects + 0u));
-    w_u32(0x8007747cu, (sint32)r_u32(local_objects + 4u));
-  }
-  ob_draft_unresolved_call(0x8005c504u, 1u, 0);
-  ob_draft_unresolved_call(0x8005c7c8u, 2u, (local_objects + 0u), a1);
-  ob_draft_unresolved_call(0x8005c504u, 1u, 0);
-  v15 = ((uint32)((a2 >> 6)) << (uint32)(6));
-  v16 = ((uint32)((a3 >> 8)) << (uint32)(8));
-  v17 = ((uint32)(((uint32)(a2) - (uint32)(v15))) << (uint32)(a11));
-  v18 = ((uint32)(a3) - (uint32)(v16));
-  v19 = 1;
-  if (((a10 & 0x200) == 0))
-  {
-    v19 = 2;
-    if (((a10 & 0x400) == 0))
-      v19 = (((a10 & 0x800) != 0)) ? (3) : (0);
-  }
-  result = (uint16)(ob_draft_unresolved_call(0x8005b76cu, 4u, ((uint8)(a10) >= 0x11u), v19, v15, v16));
-  w_u32((uint32)(a12), result);
-  w_u16((uint32)(((uint32)(a12) + (uint32)(4))), v17);
-  w_u16((uint32)(((uint32)(a12) + (uint32)(6))), v18);
-  { uint32 draft_return = result; ob_draft_scratch_release(local_objects);  return draft_return; }
-}
-
 
 uint32 sub_8004BF54(uint32 x, uint32 y)
 {
@@ -1080,51 +672,6 @@ uint32 sub_8004BF54(uint32 x, uint32 y)
     return result;
 }
 
-
-uint32 sub_80054780(void)
-{
-    FUNCTION_MARKER(0x80054780u, "SLES_008.65");
-    uint32 interval = 0x10000u;
-    uint32 previous_interval;
-    uint32 node;
-    ob_draft_unresolved_call(0x80055A90u, 1u, 0xF2000001u);
-    previous_interval = r_u32(0x800771D8u);
-    if (r_u32(0x800771E0u) == 0u)
-    {
-        uint32 elapsed = 1000u * previous_interval;
-        w_u32(0x800896ECu, r_u32(0x800896ECu) + previous_interval);
-        w_u32(0x80084A48u, r_u32(0x80084A48u) + elapsed / 0x3840u);
-    }
-    node = r_u32(0x800771D4u);
-    while (node != 0u)
-    {
-        sint32 remaining = (sint32)(r_u32(node + 8u) - previous_interval);
-        w_u32(node + 8u, (uint32)remaining);
-        if (remaining <= 0)
-        {
-            w_u32(node + 8u, (uint32)remaining + r_u32(node + 4u));
-            w_u32(node + 16u, r_u32(node + 16u) + 1u);
-        }
-        remaining = (sint32)r_u32(node + 8u);
-        if ((uint32)remaining < interval && remaining > 0)
-            interval = (uint32)remaining;
-        node = r_u32(node);
-    }
-    if (interval >= 30000u)
-        interval = 30000u;
-    node = r_u32(0x800771D4u);
-    w_u32(0x800771D8u, interval);
-    while (node != 0u)
-    {
-        uint32 next = r_u32(node);
-        if (r_u32(node + 16u) != 0u)
-            ob_draft_unresolved_call(r_u32(node + 20u), 0u);
-        node = next;
-    }
-    ob_draft_unresolved_call(0x80055984u, 3u, 0xF2000001u, interval, 4096u);
-    ob_draft_unresolved_call(0x80055A5Cu, 1u, 0xF2000001u);
-    return ob_draft_unresolved_call(0x800558B4u, 1u, r_u32(0x800882B8u));
-}
 
 
 uint32 sub_8004954C(uint32 a1)
@@ -1207,45 +754,6 @@ uint32 sub_8004954C(uint32 a1)
 }
 
 
-uint32 sub_800328EC(uint32 a1)
-{
-    FUNCTION_MARKER(0x800328ECu, "SLES_008.65");
-    sint32 x = (sint16)r_u16(a1);
-    sint32 y = (sint16)r_u16(a1 + 8u);
-    sint32 z = (sint16)r_u16(a1 + 16u);
-    sint32 reciprocal_x;
-    sint32 reciprocal_y;
-    sint32 reciprocal_z;
-    sint32 maximum;
-    sint32 magnitude;
-    uint32 vector;
-    uint32 result;
-    if (x == 0 || y == 0 || z == 0)
-        xport_mips_break(7u);
-    reciprocal_x = 0x10000000 / x;
-    reciprocal_y = 0x10000000 / y;
-    reciprocal_z = 0x10000000 / z;
-    maximum = reciprocal_x < 0 ? -reciprocal_x : reciprocal_x;
-    magnitude = reciprocal_y < 0 ? -reciprocal_y : reciprocal_y;
-    if (magnitude > maximum) maximum = magnitude;
-    magnitude = reciprocal_z < 0 ? -reciprocal_z : reciprocal_z;
-    if (magnitude > maximum) maximum = magnitude;
-    while (maximum >= 18901)
-    {
-        reciprocal_x >>= 1;
-        reciprocal_y >>= 1;
-        reciprocal_z >>= 1;
-        maximum >>= 1;
-    }
-    vector = ob_draft_scratch_acquire(8u);
-    w_u16(vector, reciprocal_x);
-    w_u16(vector + 2u, reciprocal_y);
-    w_u16(vector + 4u, reciprocal_z);
-    result = sub_8003042C(vector, 0x8007763Cu);
-    ob_draft_scratch_release(vector);
-    return result;
-}
-
 
 uint32 sub_80026D30(uint32 a1, uint32 a2)
 {
@@ -1260,7 +768,7 @@ uint32 sub_80026D30(uint32 a1, uint32 a2)
   sint32 i;
   v2 = r_u32((uint32)(((uint32)(a2) + (uint32)(24))));
   v3 = (((uint32)(a1) + (uint32)(7)) & 0xFFFFFFFC);
-  if (((sint32)r_u32(0x80077248u) && (r_u32((uint32)(((uint32)(r_u32((uint32)((sint32)((uint32)((sint32)r_u32(0x80077224u)) + (uint32)(8))))) + (uint32)(16)))) >= v3)))
+  if (((sint32)heap_accounting.available && (r_u32((uint32)(((uint32)(r_u32((uint32)((sint32)((uint32)((sint32)r_u32(0x80077224u)) + (uint32)(8))))) + (uint32)(16)))) >= v3)))
   {
     LABEL_10:
     v6 = r_u32((uint32)((sint32)((uint32)((sint32)r_u32(0x80077224u)) + (uint32)(8))));
@@ -1278,7 +786,7 @@ uint32 sub_80026D30(uint32 a1, uint32 a2)
     sub_800271EC(v7, a1);
     return v7;
   }
-  if (((sint32)r_u32(0x80077248u) >= ((uint32)(v3) + (uint32)(40))))
+  if (((sint32)heap_accounting.available >= ((uint32)(v3) + (uint32)(40))))
   {
     LABEL_6:
     if ((r_u32((uint32)(((uint32)(r_u32((uint32)((sint32)((uint32)((sint32)r_u32(0x80077224u)) + (uint32)(8))))) + (uint32)(16)))) < v3))
@@ -1288,7 +796,7 @@ uint32 sub_80026D30(uint32 a1, uint32 a2)
         ob_draft_unresolved_call(0x80026a0cu, 1u, v3);
         if ((r_u32((uint32)(((uint32)(r_u32((uint32)((sint32)((uint32)((sint32)r_u32(0x80077224u)) + (uint32)(8))))) + (uint32)(16)))) >= v3))
           break;
-        v4 = (sub_80026EB8(((uint32)(r_u32(v2)) - (uint32)(40))) == 0);
+        v4 = (evict_unlocked_block(((uint32)(r_u32(v2)) - (uint32)(40))) == 0);
         result = 0;
         if (v4)
           return result;
@@ -1300,113 +808,16 @@ uint32 sub_80026D30(uint32 a1, uint32 a2)
   }
   while (1)
   {
-    v4 = (sub_80026EB8(((uint32)(r_u32(v2)) - (uint32)(40))) == 0);
+    v4 = (evict_unlocked_block(((uint32)(r_u32(v2)) - (uint32)(40))) == 0);
     result = 0;
     if (v4)
       return result;
-    if (((sint32)r_u32(0x80077248u) >= ((uint32)(v3) + (uint32)(40))))
+    if (((sint32)heap_accounting.available >= ((uint32)(v3) + (uint32)(40))))
       goto LABEL_6;
   }
 
 }
 
-
-uint32 sub_80027F98(uint32 a1, uint32 a2)
-{
-    FUNCTION_MARKER(0x80027f98u, "SLES_008.65");
-    /* TODO: Confirm divide zero and overflow exception paths in the draft arithmetic */
-  sint32 v4;
-  sint32 result;
-  uint32 v6;
-  uint32 v7;
-  uint32 v8;
-  uint32 v9;
-  sint8 v10;
-  uint32 v11;
-  sint32 v12;
-  sint32 v13;
-  sint32 v14;
-  sint32 v15;
-  sint32 v16;
-  v4 = 0;
-  if (a1)
-  {
-    v6 = a1;
-    if (((sint32)a1 < 0))
-      v6 = (0u - (uint32)(a1));
-    v7 = a2;
-    if (((sint32)a2 < 0))
-      v7 = (0u - (uint32)(a2));
-    v8 = v7;
-    if ((v6 < v7))
-    {
-      v7 = v6;
-      v6 = v8;
-      v4 = 1;
-    }
-    if (((v7 <= 0xFFFF) || (v9 = sub_800283C0(v7), v10 = ((uint32)(v9) - (uint32)(20)), (v9 < 0x15))))
-    {
-      v11 = ((uint32)(v7) << (uint32)(12));
-    }
-    else
-    {
-      v6 >>= ((uint32)v10 & 31u);
-      v11 = v7 << ((12u - (uint32)v10) & 31u);
-    }
-    v12 = (sint32)((uint32)(2) * (uint32)((v11 / v6)));
-    if ((v6 < (sint32)((uint32)(2) * (uint32)((v11 % v6)))))
-      v12 = (sint32)((uint32)(2) * (uint32)(((uint32)((v11 / v6)) + (uint32)(1))));
-    v13 = r_u16((uint32)((sint32)((uint32)(v12) - (uint32)(2147020532))));
-    if (((sint32)a1 >= 0))
-    {
-      if (((sint32)a2 < 0))
-      {
-        v15 = (sint32)((uint32)(v13) - (uint32)(0x4000));
-        if (!v4)
-          v15 = (sint32)(0u - (uint32)(v13));
-        goto LABEL_31;
-      }
-      v14 = 0x4000;
-      if (!v4)
-      {
-        v16 = (sint32)((uint32)(v13) << (uint32)(16));
-        return ((sint32)(v16) >> 16);
-      }
-      goto LABEL_30;
-    }
-    if (((sint32)a2 >= 0))
-    {
-      v15 = (sint32)((uint32)(v13) + (uint32)(0x4000));
-      if (!v4)
-      {
-        v14 = (sint32)(0u - (uint32)(32768));
-        goto LABEL_30;
-      }
-    }
-    else
-    {
-      if (v4)
-      {
-        v14 = (sint32)(0u - (uint32)(16384));
-        LABEL_30:
-        v15 = (sint32)((uint32)(v14) - (uint32)(v13));
-
-        goto LABEL_31;
-      }
-      v15 = (sint32)((uint32)(v13) - (uint32)(0x8000));
-    }
-    LABEL_31:
-    v16 = (sint32)((uint32)(v15) << (uint32)(16));
-
-    return ((sint32)(v16) >> 16);
-  }
-  if (!a2)
-    return 0;
-  result = (sint32)(0u - (uint32)(16384));
-  if (((sint32)a2 > 0))
-    return 0x4000;
-  return result;
-}
 
 
 uint32 sub_800477B8(uint32 a1, uint32 a2, uint32 a3, uint32 a4)
@@ -1501,17 +912,10 @@ uint32 sub_800477B8(uint32 a1, uint32 a2, uint32 a3, uint32 a4)
 }
 
 
-uint32 sub_800409E0(void)
+uint32 render_save_state(SAVED_RENDER_STATE *parent)
 {
     FUNCTION_MARKER(0x800409e0u, "SLES_008.65");
   sint32 result;
-  sint16 v1;
-  sint16 v2;
-  sint16 v3;
-  sint16 v4;
-  sint16 v5;
-  sint16 v6;
-  sint16 v7;
   sint32 v8;
   sint32 v9;
   sint32 v10;
@@ -1521,32 +925,13 @@ uint32 sub_800409E0(void)
   sint32 v14;
   sint32 v15;
   sint32 v16;
-  sint32 v17;
   sint32 v18;
-  sint32 v19;
-  sint32 v20;
   sint32 v21;
   sint32 v22;
-  sint32 v23;
-  sint32 v24;
-  sint16 v25;
-  sint16 v26;
-  sint16 v27;
-  sint16 v28;
-  sint16 v29;
-  sint16 v30;
-  sint16 v31;
   sint32 v32;
   sint32 v33;
   sint32 v34;
   result = sub_8002D98C(120);
-  v1 = (sint16)r_u16(0x800775a4u);
-  v2 = (sint16)r_u16(0x80077410u);
-  v3 = (sint16)r_u16(0x800775a6u);
-  v4 = (sint16)r_u16(0x80077388u);
-  v5 = (sint16)r_u16(0x8007748cu);
-  v6 = (sint16)r_u16(0x80077480u);
-  v7 = (sint16)r_u16(0x800775a0u);
   v8 = (sint32)r_u32(0x80077598u);
   v9 = (sint32)r_u32(0x80077574u);
   v10 = (sint32)r_u32(0x80077518u);
@@ -1556,14 +941,6 @@ uint32 sub_800409E0(void)
   v14 = (sint32)r_u32(0x800773a4u);
   v15 = (sint32)r_u32(0x800775e4u);
   v16 = (sint32)r_u32(0x80077420u);
-  w_u16((uint32)(result), (sint16)r_u16(0x800775f0u));
-  w_u16((uint32)((sint32)((uint32)(result) + (uint32)(2))), v1);
-  w_u16((uint32)((sint32)((uint32)(result) + (uint32)(4))), v2);
-  w_u16((uint32)((sint32)((uint32)(result) + (uint32)(6))), v3);
-  w_u16((uint32)((sint32)((uint32)(result) + (uint32)(8))), v4);
-  w_u16((uint32)((sint32)((uint32)(result) + (uint32)(10))), v5);
-  w_u16((uint32)((sint32)((uint32)(result) + (uint32)(12))), v6);
-  w_u16((uint32)((sint32)((uint32)(result) + (uint32)(14))), v7);
   w_u32((uint32)((sint32)((uint32)(result) + (uint32)(16))), v8);
   w_u32((uint32)((sint32)((uint32)(result) + (uint32)(24))), v9);
   w_u32((uint32)((sint32)((uint32)(result) + (uint32)(28))), v10);
@@ -1573,43 +950,29 @@ uint32 sub_800409E0(void)
   w_u32((uint32)((sint32)((uint32)(result) + (uint32)(44))), v14);
   w_u32((uint32)((sint32)((uint32)(result) + (uint32)(48))), v15);
   w_u32((uint32)((sint32)((uint32)(result) + (uint32)(52))), v16);
-  v17 = (sint32)r_u32(0x8007759cu);
   v18 = (sint32)r_u32(0x80077530u);
-  v19 = (uint16)((sint16)r_u16(0x80077364u));
-  v20 = (uint16)((sint16)r_u16(0x80077638u));
   v21 = (sint32)r_u32(0x800773c0u);
-  w_u32((uint32)((sint32)((uint32)(result) + (uint32)(56))), (sint32)r_u32(0x80077328u));
-  w_u32((uint32)((sint32)((uint32)(result) + (uint32)(60))), v17);
+  parent->scratch_remaining = geometry_scratch_remaining;
+  parent->mesh = mesh_state;
+  parent->lighting = model_lighting;
+  parent->queue = clip_queue;
   w_u32((uint32)((sint32)((uint32)(result) + (uint32)(64))), v18);
-  w_u16((uint32)((sint32)((uint32)(result) + (uint32)(98))), v19);
-  w_u16((uint32)((sint32)((uint32)(result) + (uint32)(100))), v20);
   w_u32((uint32)((sint32)((uint32)(result) + (uint32)(108))), v21);
-  if ((v19 || v20))
+  if (clip_queue.view_count || clip_queue.object_count)
   {
+    parent->positive_y = scene_clip.positive_y;
+    parent->negative_y = scene_clip.negative_y;
+    parent->right = scene_clip.right;
+    parent->left = scene_clip.left;
+    parent->far_distance = scene_clip.far_distance;
+    parent->near_distance = scene_clip.near_distance;
+    parent->projection_distance = scene_clip.projection_distance;
     v22 = (sint32)r_u32(0x800775b8u);
-    v23 = (sint32)r_u32(0x8007736cu);
-    v24 = (sint32)r_u32(0x800775c4u);
-    v25 = (sint16)r_u16(0x80077524u);
-    v26 = (sint16)r_u16(0x8007751eu);
-    v27 = (sint16)r_u16(0x80077522u);
-    v28 = (sint16)r_u16(0x8007751cu);
-    v29 = (sint16)r_u16(0x8007752cu);
-    v30 = (sint16)r_u16(0x80077520u);
-    v31 = (sint16)r_u16(0x8007735cu);
     v32 = (sint32)r_u32(0x80077560u);
     v33 = (sint32)r_u32(0x80077558u);
     v34 = (sint32)r_u32(0x80077648u);
     w_u32((uint32)((sint32)((uint32)(result) + (uint32)(68))), (sint32)r_u32(0x800773dcu));
     w_u32((uint32)((sint32)((uint32)(result) + (uint32)(72))), v22);
-    w_u32((uint32)((sint32)((uint32)(result) + (uint32)(76))), v23);
-    w_u32((uint32)((sint32)((uint32)(result) + (uint32)(80))), v24);
-    w_u16((uint32)((sint32)((uint32)(result) + (uint32)(84))), v25);
-    w_u16((uint32)((sint32)((uint32)(result) + (uint32)(86))), v26);
-    w_u16((uint32)((sint32)((uint32)(result) + (uint32)(88))), v27);
-    w_u16((uint32)((sint32)((uint32)(result) + (uint32)(90))), v28);
-    w_u16((uint32)((sint32)((uint32)(result) + (uint32)(92))), v29);
-    w_u16((uint32)((sint32)((uint32)(result) + (uint32)(94))), v30);
-    w_u16((uint32)((sint32)((uint32)(result) + (uint32)(96))), v31);
     w_u32((uint32)((sint32)((uint32)(result) + (uint32)(104))), v32);
     w_u32((uint32)((sint32)((uint32)(result) + (uint32)(112))), v33);
     w_u32((uint32)((sint32)((uint32)(result) + (uint32)(116))), v34);
@@ -1623,57 +986,60 @@ uint32 sub_800224A0(void)
     FUNCTION_MARKER(0x800224a0u, "SLES_008.65");
     /* TODO: Bind external adapter for sub_8005B994 */
     /* TODO: Bind external adapter for sub_8005C504 */
-    uint32 local_objects = ob_draft_scratch_acquire(6u);
   sint32 v0;
   sint32 v1;
   sint32 v2;
   sint32 result;
   ;
   ;
-  w_u32(local_objects + 0u, (sint32)r_u32(0x8001086cu));
-  w_u16(local_objects + 4u, (sint16)r_u16(0x80010870u));
-  sub_80030700(0, 0, 0);
-  sub_8003077C(local_objects, 255u, 2u, 255u, 255u, 255u);
+  scene_reset_lights(0, 0, 0);
+  scene_add_light(loading_light, 255u, 2u, 255u, 255u, 255u);
   sub_8002D25C((sint32)(0u - (uint32)(2146906416)), (sint32)(0u - (uint32)(2146931856)));
-  if ((sint32)r_u32(0x800773d0u))
+  if ((sint32)frame_page)
     v0 = (sint32)(0u - (uint32)(2146906256));
   else
     v0 = (sint32)(0u - (uint32)(2146908472));
-  ob_draft_unresolved_call(0x8005b994u, 2u, (sint32)((uint32)((sint32)r_u32(0x8007737cu)) + (uint32)(112)), v0);
-  while ((sint32)r_u32(0x80077620u))
-    ob_native_pump();
+  ob_draft_unresolved_call(0x8005b994u, 2u, drawing_frame->order_table_dma, v0);
+  while (frame_pending)
+  {
+      ob_native_pump();
+  }
 
   ob_draft_unresolved_call(0x8005c504u, 1u, 0);
-  w_u32(0x8007754cu, (sint32)r_u32(0x8007737cu));
+  pending_frame = drawing_frame;
   sub_8002CFA8();
   sub_8002D25C((sint32)(0u - (uint32)(2146906416)), (sint32)(0u - (uint32)(2146931856)));
-  if ((sint32)r_u32(0x800773d0u))
+  if ((sint32)frame_page)
     v1 = (sint32)(0u - (uint32)(2146906256));
   else
     v1 = (sint32)(0u - (uint32)(2146908472));
-  ob_draft_unresolved_call(0x8005b994u, 2u, (sint32)((uint32)((sint32)r_u32(0x8007737cu)) + (uint32)(112)), v1);
-  while ((sint32)r_u32(0x80077620u))
-    ob_native_pump();
+  ob_draft_unresolved_call(0x8005b994u, 2u, drawing_frame->order_table_dma, v1);
+  while (frame_pending)
+  {
+      ob_native_pump();
+  }
 
   ob_draft_unresolved_call(0x8005c504u, 1u, 0);
-  w_u32(0x8007754cu, (sint32)r_u32(0x8007737cu));
+  pending_frame = drawing_frame;
   sub_8002CFA8();
-  w_u32(0x80077620u, 1);
+  frame_pending = 1;
   sub_8002D25C((sint32)(0u - (uint32)(2146906416)), (sint32)(0u - (uint32)(2146931856)));
-  if ((sint32)r_u32(0x800773d0u))
+  if ((sint32)frame_page)
     v2 = (sint32)(0u - (uint32)(2146906256));
   else
     v2 = (sint32)(0u - (uint32)(2146908472));
-  ob_draft_unresolved_call(0x8005b994u, 2u, (sint32)((uint32)((sint32)r_u32(0x8007737cu)) + (uint32)(112)), v2);
-  while ((sint32)r_u32(0x80077620u))
-    ob_native_pump();
+  ob_draft_unresolved_call(0x8005b994u, 2u, drawing_frame->order_table_dma, v2);
+  while (frame_pending)
+  {
+      ob_native_pump();
+  }
 
   ob_draft_unresolved_call(0x8005c504u, 1u, 0);
-  w_u32(0x8007754cu, (sint32)r_u32(0x8007737cu));
+  pending_frame = drawing_frame;
   sub_8002CFA8();
   result = 1;
-  w_u32(0x80077620u, 1);
-  { uint32 draft_return = result; ob_draft_scratch_release(local_objects);  return draft_return; }
+  frame_pending = 1;
+  { uint32 draft_return = result;  return draft_return; }
 }
 
 
@@ -1793,12 +1159,12 @@ uint32 sub_80016598(uint32 time)
     }
     if (best != 0u)
         sub_80016390(0x800682FCu, best + 32u, 3u, (uint32)-6);
-    sub_80045A7C(r_u32(r_u32(0x8006C134u) + 44u), time);
-    sub_80045378(r_u32(r_u32(0x8006C134u) + 44u), time, position);
+    ob_set_object_time(r_u32(r_u32(0x8006C134u) + 44u), time);
+    SCENE_POSITION world_position = node_world_position(r_u32(r_u32(0x8006C134u) + 44u), time);
+    w_u32(position, world_position.x);
+    w_u32(position + 4, world_position.y);
+    w_u32(position + 8, world_position.z);
     result = sub_80016390(0x800682F8u, position, 1u, (uint32)-5);
     ob_draft_scratch_release(position);
     return result;
 }
-
-
-

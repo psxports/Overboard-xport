@@ -1,3 +1,4 @@
+#include "sound.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -26,9 +27,8 @@ void ob_game_800A5528(uint32 time)
                 sint32 index = (sint16)r_u16(object + 306u);
                 if (index != -1)
                 {
-                    /* TODO Bind the reached MAIN sound update body when required */
-                    ob_draft_unresolved_call(0x80011E20u, 4u,
-                        (uint32)index, r_u32(object + 44u), r_u8(object + 341u), time);
+                    sound_update_at_node((uint32)index, r_u32(object + 44u), r_u8(object + 341u), time);
+                    ob_native_pump();
                 }
                 break;
             }

@@ -1,8 +1,33 @@
 #ifndef OB_NATIVE_CD_TOC_H
 #define OB_NATIVE_CD_TOC_H
-#include "xport.h"
+#include "psx.h"
+
+typedef struct
+{
+    CdlLOC positions[100];
+    sint32 tracks;
+    sint32 selected;
+    uint32 level_track;
+    uint32 requested_track;
+    uint32 previous_track;
+    uint8 enabled;
+    uint8 flags;
+    uint8 repeat;
+    uint8 state;
+} MUSIC_PLAYBACK;
+
+extern MUSIC_PLAYBACK music;
+sint32 music_read_toc(void);
+void cd_position(sint32 frame, CdlLOC *position);
+uint32 cd_init(void);
 sint32 ob_native_cd_files_init(void);
 sint32 ob_native_cd_toc_init(void);
-sint32 ob_native_cd_audio_call(uint32 command, uint32 parameter, uint32 response, uint32 *result);
+uint32 cd_command(uint8 command, void *parameter, sint32 blocking);
 sint32 ob_native_cd_audio_track(void);
+sint32 music_init(void);
+sint32 music_play(sint32 track, sint32 repeat);
+uint32 music_update(void);
+uint32 music_pause_or_stop(void);
+uint32 music_pause(void);
+uint32 music_resume(void);
 #endif

@@ -1,3 +1,4 @@
+#include "scene_matrices.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -39,12 +40,14 @@ uint32 ob_game_800BC718(uint32 object, uint32 owner, uint32 record, uint32 conte
         else
         {
             ob_draft_unresolved_call(0x800285A4u, 3u, direction, 0u, r_u32(object + 44u) + 132u);
-            ob_draft_unresolved_call(0x80045ADCu, 1u, r_u32(object + 44u));
+            update_velocity_flags(r_u32(object + 44u));
+            ob_native_pump();
         }
     }
     ob_draft_unresolved_call(0x800BE604u, 3u, object, attributes, context);
     ob_draft_unresolved_call(0x800BF4FCu, 4u, object, effect_data, secondary_attributes, context);
-    ob_draft_unresolved_call(0x80099514u, 1u, object);
+    apply_object_difficulty(object);
+    ob_native_pump();
     /* Original 800A499C is jr ra followed by nop */
     ob_draft_unresolved_call(0x800BFC18u, 2u, object, context);
     ob_draft_scratch_release(direction);

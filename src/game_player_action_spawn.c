@@ -1,3 +1,4 @@
+#include "sound.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -196,7 +197,7 @@ uint32 ob_game_800B5CB4(uint32 object, uint32 slot, uint32 angle, uint32 time)
         }
         /* B7C7C preserves A1, including the selected weapon used as the incoming mask */
         uint32 voice = (uint32)(sint32)r_s16(attributes + 104u);
-        ob_stop_sound_with_mask(voice, selected);
+        sound_stop_voice_masked(voice, selected);
         w_u16(attributes + 104u, 0xFFFFu);
         w_u32(attributes + 160u, 0u);
     }

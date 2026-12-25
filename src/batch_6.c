@@ -1,3 +1,8 @@
+#include "frame.h"
+#include "game_random.h"
+#include "sound.h"
+#include "profiler.h"
+#include "fixed_angles.h"
 #include "psx.h"
 #include "draft_signatures.h"
 #include "native_extra_signatures.h"
@@ -29,19 +34,19 @@ uint32 ob_game_800a7700(uint32 object, uint32 time, uint32 retained_step, uint32
         if (r_u32(state) == 1)
         {
             w_u32(state, 0);
-            uint32 random = ob_main_8001AFC8();
+            uint32 random = scene_random15();
             w_u32(state + 4, time + (random & 0xFFF));
-            sub_8001195C((uint32)(sint32)r_s16(object + 306));
+            sound_stop_voice((uint32)(sint32)r_s16(object + 306));
             w_u16(object + 306, UINT32_MAX);
         }
         else
         {
             w_u32(state, 1);
-            uint32 random = ob_main_8001AFC8();
+            uint32 random = scene_random15();
             w_u32(state + 4, time + (random & 0x7FFF) + 10000);
             if (r_s16(object + 306) == -1)
             {
-                uint32 sound = ob_main_80011A24(0x80067790, 255, 128, r_u32(object + 44), time, 1);
+                uint32 sound = sound_play_at_node(0x80067790, 255, 128, r_u32(object + 44), time, 1);
                 w_u16(object + 306, sound);
             }
         }
@@ -57,16 +62,16 @@ uint32 ob_game_800a7700(uint32 object, uint32 time, uint32 retained_step, uint32
         {
             uint32 vertical = 64;
             if (r_u32(state) != 1)
-                vertical = (uint32)spread + (ob_main_8001AFC8() & 15);
+                vertical = (uint32)spread + (scene_random15() & 15);
             w_u32(effect_record + 36, vertical);
             w_u32(effect_record + 32, 0);
             w_u32(effect_record + 40, 0);
-            uint32 random = ob_main_8001AFC8();
+            uint32 random = scene_random15();
             uint32 x = r_u32(effect_record) - 1024 + (random & 0x7FF);
             uint32 y = r_u32(effect_record + 4) + 1000;
             w_u32(effect_record, x);
             w_u32(effect_record + 4, y);
-            random = ob_main_8001AFC8();
+            random = scene_random15();
             w_u32(effect_record + 44, 0x800C48E4);
             w_u32(effect_record + 56, 4000);
             w_u8(effect_record + 92, 12);
@@ -90,8 +95,8 @@ uint32 ob_game_800a7700(uint32 object, uint32 time, uint32 retained_step, uint32
     }
     if (r_u32(state) == 1 && r_s32(state + 8) < (sint32)time)
     {
-        uint32 pitch = (ob_main_8001AFC8() & 0x1FFF) - 12288;
-        uint32 random = ob_main_8001AFC8();
+        uint32 pitch = (scene_random15() & 0x1FFF) - 12288;
+        uint32 random = scene_random15();
         uint32 matrix = ob_draft_scratch_acquire(24);
         sub_80029F58((uint32)(sint32)(sint16)(random * 2), matrix);
         sub_8002A870(matrix, (uint32)(sint32)(sint16)pitch, projectile_request + 12);
@@ -173,9 +178,8 @@ void ob_game_800a71f4(uint32 index)
     FUNCTION_MARKER(0x800A71F4, "GAME.BIN");
     w_u16(0x800C82CC, r_u8(0x800C5462 + index * 4));
     sub_800558E4();
-    sint32 event = OpenEventPSX(0xF2000001, 2, 0x2000, 0);
-    w_u32(0x800C82C8, event);
-    EnableEventPSX(event);
+    game_profiler.counter_event = OpenEvent(0xF2000001u, 2, 0x2000, NULL);
+    EnableEvent(game_profiler.counter_event);
     ob_native_timers_set(0xF2000001, 0xFA00, 0x1000);
     DrawSyncCallback(ob_profile_draw_sync);
     sub_800558F4();
@@ -315,27 +319,30 @@ uint64 ob_main_8005fc98(uint64 numerator, uint64 denominator, uint32 remainder_a
     return ((uint64)quotient_high << 32) | quotient_low;
 }
 
+GAME_PROFILER game_profiler;
+GAME_TIMER profiler_timer;
+
 uint32 ob_game_800a6f00(void)
 {
     FUNCTION_MARKER(0x800A6F00, "GAME.BIN");
-    w_u32(0x800C8560, 0);
-    sint32 handle = PCcreat(psx_addr(0x8008E2EC, 23), 0);
-    w_u32(0x800D5C88, handle);
+    game_profiler.flags = 0;
+    char path[] = "c:\\psxprof\\profile.dat";
+    sint32 handle = PCcreat(path, 0);
+    game_profiler.handle = handle;
     if (handle != -1)
     {
-        uint32 timer = sub_80054A24(0x800A6E38, 100);
-        w_u32(0x800C8310, timer);
-        w_u32(0x800D64B8, 1);
+        timer_register(&profiler_timer, profiler_sample, 100u);
+        game_profiler.enabled = 1;
     }
     return 1;
 }
 
-uint32 ob_game_800a7090(sint32 handle)
+void profiler_stop(sint32 handle)
 {
     FUNCTION_MARKER(0x800A7090, "GAME.BIN");
-    w_u32(0x800D64B8, 0);
-    sint32 closed = PCclose(handle);
-    return ob_main_80054b68(r_u32(0x800C8310), (uint32)closed);
+    game_profiler.enabled = 0;
+    PCclose(handle);
+    timer_remove(&profiler_timer);
 }
 
 uint32 ob_game_800a6f70(uint32 count, uint32 incoming_v0)
@@ -343,132 +350,40 @@ uint32 ob_game_800a6f70(uint32 count, uint32 incoming_v0)
     FUNCTION_MARKER(0x800A6F70, "GAME.BIN");
     if (!count)
         return incoming_v0;
-    uint32 head = r_u32(0x800D64BC);
-    w_u32(0x800D64B8, 0);
+    uint32 head = game_profiler.head;
+    game_profiler.enabled = 0;
     uint32 result;
     if (head + count > 512)
     {
-        uint32 first_buffer = 0x800C9110 + (head << 2);
+        const uint32 *first_buffer = game_profiler.samples + head;
         uint32 first_size = (512 - head) << 2;
-        uint32 handle = r_u32(0x800D5C88);
-        ob_main_8005FB28(handle, first_buffer, first_size);
-        handle = r_u32(0x800D5C88);
-        uint32 pending = r_u32(0x800C84DC);
-        head = r_u32(0x800D64BC);
+        uint32 handle = game_profiler.handle;
+        monitor_transfer(handle, first_buffer, first_size);
+        handle = game_profiler.handle;
+        uint32 pending = game_profiler.pending;
+        head = game_profiler.head;
         uint32 remaining = pending - 512 + head;
-        w_u32(0x800C84DC, remaining);
-        ob_main_8005FB28(handle, 0x800C9110, remaining << 2);
-        result = r_u32(0x800C84DC);
-        w_u32(0x800C84DC, 0);
+        game_profiler.pending = remaining;
+        monitor_transfer(handle, game_profiler.samples, remaining << 2);
+        result = game_profiler.pending;
+        game_profiler.pending = 0;
     }
     else
     {
-        uint32 buffer = 0x800C9110 + (head << 2);
-        uint32 handle = r_u32(0x800D5C88);
-        ob_main_8005FB28(handle, buffer, count << 2);
-        head = r_u32(0x800D64BC);
-        uint32 pending = r_u32(0x800C84DC);
-        w_u32(0x800C84DC, 0);
+        const uint32 *buffer = game_profiler.samples + head;
+        uint32 handle = game_profiler.handle;
+        monitor_transfer(handle, buffer, count << 2);
+        head = game_profiler.head;
+        uint32 pending = game_profiler.pending;
+        game_profiler.pending = 0;
         result = head + pending;
     }
-    w_u32(0x800D64BC, result);
-    result = r_u32(0x800D64BC);
-    w_u32(0x800D64B8, 1);
+    game_profiler.head = result;
+    result = game_profiler.head;
+    game_profiler.enabled = 1;
     result &= 511;
-    w_u32(0x800D64BC, result);
+    game_profiler.head = result;
     return result;
-}
-
-uint32 ob_main_8001efec(uint32 parent, uint32 sample, uint32 volume, uint32 pan,
-    uint32 mode, uint32 pitch_multiplier, uint32 flags, uint32 enabled)
-{
-    FUNCTION_MARKER(0x8001EFEC, "SLES_008.65");
-    if (!enabled)
-        return enabled;
-    uint32 disabled = r_u8(0x8006C011);
-    if (disabled)
-        return disabled;
-    uint32 slot = ob_find_sound_slot();
-    if (slot == UINT32_MAX)
-        return UINT32_MAX;
-    uint32 volume_product = (volume & 255) * r_u8(0x8006C010);
-    uint32 resource = 0x800778A0 + sample * 20;
-    uint32 sound = 0x80078540 + slot * 28;
-    uint32 frequency = r_u32(resource + 16);
-    w_u32(sound + 4, 3);
-    w_u8(sound + 23, pan);
-    w_u8(sound + 24, mode);
-    w_u32(sound + 8, flags);
-    w_u32(sound, frequency);
-    w_u32(sound + 12, pitch_multiplier);
-    w_u8(sound + 22, volume_product / 255);
-    uint32 parent_sound = 0x80078540 + parent * 28;
-    uint32 parent_flags = r_u32(parent_sound + 4);
-    w_u32(parent_sound + 16, slot);
-    w_u32(parent_sound + 4, parent_flags | 4);
-    uint32 voice = ob_find_voice_slot();
-    if (voice == UINT32_MAX)
-        return UINT32_MAX;
-    uint32 product = pitch_multiplier * frequency;
-    uint32 voice_state = 0x800782A0 + voice * 28;
-    w_u8(sound + 20, voice);
-    w_u32(voice_state, 5);
-    w_u32(voice_state + 4, 2);
-    uint32 rounded = product + ((sint32)product < 0 ? 255u : 0u);
-    sint32 pitch = (sint32)(rounded << 8) >> 16;
-    w_u32(voice_state + 16, pitch);
-    w_u32(voice_state + 20, slot);
-    uint32 attribute = ob_draft_scratch_acquire(sizeof(SpuVoiceAttr));
-    w_u32(attribute, 1u << (voice & 31));
-    w_u32(attribute + 4, 144);
-    w_u32(attribute + 28, r_u32(resource));
-    w_u16(attribute + 20, r_u32(voice_state + 16));
-    SpuSetVoiceAttr((SpuVoiceAttr *)psx_addr(attribute, sizeof(SpuVoiceAttr)));
-    if (r_u8(0x80078BEC) == 3 && r_u32(resource + 8))
-    {
-        uint32 second = ob_find_voice_slot();
-        if (second != UINT32_MAX)
-        {
-            uint32 second_state = 0x800782A0 + second * 28;
-            w_u8(sound + 21, second);
-            w_u32(second_state, 1);
-            w_u32(second_state + 4, 1);
-            w_u32(second_state + 16, pitch);
-            w_u32(second_state + 20, slot);
-            w_u32(attribute, 1u << (second & 31));
-            w_u32(attribute + 4, 144);
-            w_u32(attribute + 28, r_u32(resource + 8));
-            w_u16(attribute + 20, r_u32(second_state + 16));
-            SpuSetVoiceAttr((SpuVoiceAttr *)psx_addr(attribute, sizeof(SpuVoiceAttr)));
-        }
-    }
-    else if (r_u8(0x80078BEC) == 4 && (flags & 4))
-    {
-        w_u32(voice_state + 4, 3);
-        uint32 second = ob_find_voice_slot();
-        if (second != UINT32_MAX)
-        {
-            product = pitch_multiplier * frequency;
-            w_u8(sound + 21, second);
-            uint32 second_state = 0x800782A0 + second * 28;
-            w_u32(second_state, 5);
-            w_u32(second_state + 4, 2);
-            rounded = product + ((sint32)product < 0 ? 255u : 0u);
-            sint32 second_pitch = (sint32)(rounded << 8) >> 16;
-            w_u32(second_state + 16, second_pitch);
-            w_u32(second_state + 20, slot);
-            w_u32(attribute, 1u << (second & 31));
-            w_u32(attribute + 4, 144);
-            w_u32(attribute + 28, r_u32(resource));
-            w_u16(attribute + 20, r_u32(second_state + 16));
-            SpuSetVoiceAttr((SpuVoiceAttr *)psx_addr(attribute, sizeof(SpuVoiceAttr)));
-        }
-    }
-    else
-        w_u8(sound + 21, 255);
-    sub_8001FDA4(slot);
-    ob_draft_scratch_release(attribute);
-    return slot;
 }
 
 uint32 ob_main_8003a5b4(uint32 handle, uint32 callback)
@@ -593,21 +508,21 @@ uint32 ob_game_800af0ec(uint32 x1, uint32 y1, uint32 x2, uint32 y2,
     w_u32(0x800C5710, counter + 1);
     if ((sint32)counter >= 5)
     {
-        sint32 random = (sint32)ob_random15() >> 2;
+        sint32 random = (sint32)continuous_random15() >> 2;
         w_u32(0x800C570C, random % 8);
         w_u32(0x800C5710, 0);
     }
-    uint32 end = r_u32(0x800775BC);
-    uint32 mode_packet = r_u32(0x800774A8);
+    uint32 end = gpu_packets.limit;
+    uint32 mode_packet = gpu_packets.cursor;
     if (end - mode_packet < 876)
         return 1;
-    uint32 old_tag = r_u32(r_u32(0x80077634));
-    w_u32(0x800774A8, mode_packet + 12);
+    uint32 old_tag = r_u32(gpu_packets.tail);
+    gpu_packets.cursor = mode_packet + 12;
     uint32 page = GetTPage(0, 1, 0, 0);
     SetDrawMode(psx_addr(mode_packet, 12), 1, 0, (uint16)page, &window);
-    uint32 previous = r_u32(0x80077634);
-    uint32 polygons = r_u32(0x800774A8);
-    w_u32(0x80077634, mode_packet);
+    uint32 previous = gpu_packets.tail;
+    uint32 polygons = gpu_packets.cursor;
+    gpu_packets.tail = mode_packet;
     uint32 tag = r_u32(previous);
     w_u32(previous, (tag & 0xFF000000) | (mode_packet & 0xFFFFFF));
     for (uint32 index = 0; index < 24; ++index)
@@ -631,15 +546,15 @@ uint32 ob_game_800af0ec(uint32 x1, uint32 y1, uint32 x2, uint32 y2,
     }
     uint32 dx = x2 - x1;
     uint32 dy = y2 - y1;
-    uint32 angle = sub_80027F98(dx, dy);
+    uint32 angle = angle_atan2(dx, dy);
     uint32 perpendicular = ((((angle + 0x4000) & 65535) + 8) >> 4) * 2;
-    uint32 product = width * (uint32)r_s16(0x8006CB04 + perpendicular);
+    uint32 product = width * (uint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + perpendicular / 2];
     sint32 offset_x = (sint32)product / 16384;
-    product = width * (uint32)r_s16(0x8006C304 + perpendicular);
+    product = width * (uint32)angle_sine_q14[perpendicular / 2];
     sint32 offset_y = (sint32)product / 16384;
     w_u16(polygons + 24, x1);
     w_u16(polygons + 26, y1);
-    uint32 length = ob_main_8002b904(dx * dx + dy * dy);
+    uint32 length = estimate_sqrt(dx * dx + dy * dy);
     if ((sint32)length < 48)
     {
         jitter_mask = 3;
@@ -653,22 +568,22 @@ uint32 ob_game_800af0ec(uint32 x1, uint32 y1, uint32 x2, uint32 y2,
         angle += r_u16(0x800C558C + table_offset);
         sint32 amplitude = r_s16(0x800C558E + table_offset);
         uint32 trigonometric = (((angle & 65535) + 8) >> 4) * 2;
-        sint32 cosine = r_s16(0x8006CB04 + trigonometric);
+        sint32 cosine = angle_sine_q14[ANGLE_QUARTER_SAMPLES + trigonometric / 2];
         product = (uint32)amplitude * (uint32)cosine;
         product *= length;
         sint32 delta_x = (sint32)product / 0x4000000;
         w_u16(packet + 32, r_u16(packet + 24) + (uint32)delta_x);
         amplitude = r_s16(0x800C558E + table_offset);
-        sint32 sine = r_s16(0x8006C304 + trigonometric);
+        sint32 sine = angle_sine_q14[trigonometric / 2];
         product = (uint32)amplitude * (uint32)sine;
         product *= length;
         sint32 delta_y = (sint32)product / 0x4000000;
         w_u16(packet + 34, r_u16(packet + 26) + (uint32)delta_y);
-        uint32 random = (uint32)((sint32)ob_random15() >> 4);
+        uint32 random = (uint32)((sint32)continuous_random15() >> 4);
         uint32 center_x = r_u16(packet + 32);
         center_x += (random & jitter_mask) - jitter_center;
         w_u16(packet + 32, center_x);
-        random = (uint32)((sint32)ob_random15() >> 4);
+        random = (uint32)((sint32)continuous_random15() >> 4);
         uint32 center_y = r_u16(packet + 34);
         center_y += (random & jitter_mask) - jitter_center;
         uint32 start_x = r_u16(packet + 24);
@@ -725,11 +640,11 @@ uint32 ob_game_800af0ec(uint32 x1, uint32 y1, uint32 x2, uint32 y2,
     uint32 tail = 0;
     for (uint32 index = 0; index < 24; ++index)
     {
-        previous = r_u32(0x80077634);
-        tail = r_u32(0x800774A8);
+        previous = gpu_packets.tail;
+        tail = gpu_packets.cursor;
         tag = r_u32(previous);
-        w_u32(0x800774A8, tail + 36);
-        w_u32(0x80077634, tail);
+        gpu_packets.cursor = tail + 36;
+        gpu_packets.tail = tail;
         w_u32(previous, (tag & 0xFF000000) | (tail & 0xFFFFFF));
     }
     tag = r_u32(tail);

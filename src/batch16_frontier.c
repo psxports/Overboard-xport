@@ -1,3 +1,4 @@
+#include "sound.h"
 #include "psx.h"
 #include "batch16_frontier.h"
 
@@ -100,35 +101,4 @@ uint32 ob_next_shape(uint32 root, uint32 object)
         object = r_u32(object + 12u);
     } while (object != root);
     return 0u;
-}
-
-uint32 ob_find_sound_slot(void)
-{
-    FUNCTION_MARKER(0x80020288u, "SLES_008.65");
-    for (uint32 index = 0u; index < 24u; ++index)
-    {
-        uint32 flags = r_u32(0x80078544u + index * 28u);
-        if ((flags & 1u) == 0u)
-            return index;
-    }
-    return 0xFFFFFFFFu;
-}
-
-uint32 ob_find_voice_slot(void)
-{
-    FUNCTION_MARKER(0x800202E8u, "SLES_008.65");
-    for (uint32 index = 0u; index < 24u; ++index)
-    {
-        uint32 flags = r_u32(0x800782A0u + index * 28u);
-        if ((flags & 1u) == 0u)
-            return index;
-    }
-    for (uint32 index = 0u; index < 24u; ++index)
-    {
-        uint32 sound = r_u32(0x800782B4u + index * 28u);
-        uint32 flags = r_u32(0x80078544u + sound * 28u);
-        if ((flags & 2u) == 0u)
-            return index;
-    }
-    return 0xFFFFFFFFu;
 }

@@ -1,83 +1,17 @@
+#include "game_camera.h"
+#include "collision_slots.h"
+#include "archive_files.h"
+#include "scene_matrices.h"
+#include "world_grid.h"
+#include "session.h"
+#include "sound.h"
+#include "native_runtime.h"
+#include "loading.h"
 #include "psx.h"
 #include "draft_signatures.h"
 
 /* Unverified draft bodies */
 
-uint32 sub_8001E298(uint32 a1, uint32 a2)
-{
-    FUNCTION_MARKER(0x8001e298u, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_80061104 */
-    /* TODO: Confirm divide zero and overflow exception paths in the draft arithmetic */
-    /* TODO: Bind external adapter for sub_80062A24 */
-    /* TODO: Bind external adapter for sub_80062AAC */
-  sint32 result;
-  sint32 v5;
-  sint32 v6;
-  sint32 v7;
-  sint32 v8;
-  sint32 v9;
-  sint32 v10;
-  sint32 v11;
-  sint32 v12;
-  sint32 v13;
-  uint32 v14;
-  if (!(sint8)r_u8(0x8006c00cu))
-    return (sint32)(0u - (uint32)(1));
-  v5 = sub_80020260(r_u32((uint32)(((uint32)(a1) + (uint32)(12)))));
-  v6 = ob_draft_unresolved_call(0x80061104u, 1u, v5);
-  result = (sint32)(0u - (uint32)(2));
-  if ((v6 != (sint32)(0u - (uint32)(1))))
-  {
-    v7 = 0;
-    if (!(sint32)r_u32(0x800778A4))
-    {
-      LABEL_9:
-      v10 = sub_80020260(r_u32((uint32)(((uint32)(a1) + (uint32)(16)))));
-
-      v11 = (sint32)((uint32)(20) * (uint32)(v7));
-      w_u32((uint32)((sint32)((uint32)(v11) - (uint32)(2146994016))), v6);
-      w_u32((uint32)((sint32)((uint32)(v11) - (uint32)(2146994012))), v5);
-      w_u32((uint32)((sint32)((uint32)(v11) - (uint32)(2146994000))), ((sint32)((sint32)((uint32)(v10) << (uint32)(12))) / (sint32)(44100)));
-      ob_draft_unresolved_call(0x80062a24u, 1u, (uint32)v6);
-      ob_draft_unresolved_call(0x800629c4u, 2u, ((uint32)(a1) + (uint32)(48)), v5);
-      ob_draft_unresolved_call(0x80062aacu, 1u, 1);
-      if (a2)
-      {
-        v12 = sub_80020260(r_u32((uint32)(((uint32)(a2) + (uint32)(12)))));
-        v13 = ob_draft_unresolved_call(0x80061104u, 1u, v12);
-        result = (sint32)(0u - (uint32)(2));
-        if ((v13 == (sint32)(0u - (uint32)(1))))
-          return result;
-        v14 = (sub_80020260(r_u32((uint32)(((uint32)(a2) + (uint32)(16))))) == v10);
-        result = (sint32)(0u - (uint32)(4));
-        if (!v14)
-          return result;
-        w_u32((uint32)((sint32)((uint32)(v11) - (uint32)(2146994008))), v13);
-        w_u32((uint32)((sint32)((uint32)(v11) - (uint32)(2146994004))), v12);
-        ob_draft_unresolved_call(0x80062a24u, 1u, (uint32)v13);
-        ob_draft_unresolved_call(0x800629c4u, 2u, ((uint32)(a2) + (uint32)(48)), v12);
-        ob_draft_unresolved_call(0x80062aacu, 1u, 1);
-      }
-      return v7;
-    }
-    v8 = 0;
-    v9 = 1;
-    while (1)
-    {
-      v8 = ((uint32)(v8) + (uint32)(20));
-      if ((v9 == 128))
-        return (sint32)(0u - (uint32)(3));
-      ++v9;
-      if (!(r_u32((uint32)((sint32)((uint32)(v8) - (uint32)(2146994012))))))
-      {
-        v7 = (sint32)((uint32)(v9) - (uint32)(1));
-        goto LABEL_9;
-      }
-    }
-
-  }
-  return result;
-}
 
 
 uint32 sub_8001A4B0(uint32 x, uint32 z, uint32 x_origin, uint32 divisor_address)
@@ -85,7 +19,7 @@ uint32 sub_8001A4B0(uint32 x, uint32 z, uint32 x_origin, uint32 divisor_address)
     FUNCTION_MARKER(0x8001A4B0u, "SLES_008.65");
     sint32 divisor = r_s32(divisor_address);
     sint32 numerator_x = (sint32)(x + x_origin);
-    sint32 numerator_z = (sint32)(r_u32(0x80077468u) - z);
+    sint32 numerator_z = (sint32)(world_grid.origin_z - z);
     sint32 cell_x, cell_z;
     sint32 chosen_x, chosen_z;
     uint32 step, result;
@@ -115,9 +49,9 @@ uint32 sub_8001A4B0(uint32 x, uint32 z, uint32 x_origin, uint32 divisor_address)
     }
     step = r_u32(r_u32(0x80077644u));
     w_u32(0x8008C6ECu, 0u);
-    w_u32(0x8008C6E8u, (uint32)(sint32)(sint16)chosen_x * step - r_u32(0x80077458u) + (uint32)((sint32)step >> 1));
+    w_u32(0x8008C6E8u, (uint32)(sint32)(sint16)chosen_x * step - world_grid.origin_x + (uint32)((sint32)step >> 1));
     step = r_u32(r_u32(0x80077644u));
-    result = r_u32(0x80077468u) - (uint32)(sint32)(sint16)chosen_z * step - (uint32)((sint32)step >> 1);
+    result = world_grid.origin_z - (uint32)(sint32)(sint16)chosen_z * step - (uint32)((sint32)step >> 1);
     w_u32(0x8008C6F0u, result);
     return result;
 }
@@ -191,17 +125,17 @@ uint32 sub_80050380(uint32 a1)
       if (v11)
       {
         v10 = r_u32((a1 + (98) * 4u));
-        sub_8005160C((local_objects + 0u), 1, r_u32((a1 + (87) * 4u)));
+        ob_step_spatial_cell((local_objects + 0u), 1, r_u32((a1 + (87) * 4u)));
         w_u32((a1 + (50) * 4u), ((uint32)(r_u32((a1 + (50) * 4u))) + (uint32)(r_u32((a1 + (89) * 4u)))));
       }
     }
 
     if (r_u32((a1 + (86) * 4u)))
-      sub_8005160C((local_objects + 0u), 1, (0u - (uint32)(r_u32((a1 + (87) * 4u)))));
+      ob_step_spatial_cell((local_objects + 0u), 1, (0u - (uint32)(r_u32((a1 + (87) * 4u)))));
     if (v9)
     {
       v8 = r_u32((a1 + (68) * 4u));
-      sub_8005160C((local_objects + 0u), 0, r_u32((a1 + (57) * 4u)));
+      ob_step_spatial_cell((local_objects + 0u), 0, r_u32((a1 + (57) * 4u)));
       w_u32((a1 + (48) * 4u), ((uint32)(r_u32((a1 + (48) * 4u))) + (uint32)(r_u32((a1 + (59) * 4u)))));
     }
   }
@@ -209,164 +143,6 @@ uint32 sub_80050380(uint32 a1)
   { uint32 draft_return = 0; ob_draft_scratch_release(local_objects);  return draft_return; }
 }
 
-
-uint32 sub_8004C2C4(uint32 output, uint32 x, uint32 z)
-{
-    FUNCTION_MARKER(0x8004C2C4u, "SLES_008.65");
-    uint32 map = r_u32(0x800665D8u);
-    sint32 local_x;
-    sint32 local_z;
-    if ((map & 3u) != 0u)
-        map = sub_800257CC(0x800665D8u);
-    else
-        w_u16(map - 6u, (uint16)(r_u16(map - 6u) + 1u));
-    w_u32(0x80077644u, map);
-    local_x = (sint32)(x + r_u32(0x80077458u));
-    local_z = (sint32)(r_u32(0x80077468u) - z);
-    if (local_x < 0 || local_z < 0)
-        goto outside;
-    {
-        sint32 divisor = r_s32(map);
-        sint32 cell_x, cell_z;
-        uint32 cell, orientation, heights, packed;
-        sint32 base;
-        if (divisor == 0)
-            return ob_native_missing_value(0x8004C2C4u, "BREAK 7 signed division by zero");
-        cell_x = local_x / divisor;
-        if (cell_x >= (sint32)r_s16(map + 4u) * 16)
-            goto outside;
-        cell_z = local_z / divisor;
-        if (cell_z >= (sint32)r_s16(map + 6u) * 16)
-            goto outside;
-        packed = (((uint32)cell_x & 255u) | (((uint32)cell_z & 255u) << 8)) << 16;
-        cell = ob_draft_unresolved_call(0x8004B514u, 2u, packed, map);
-        orientation = r_u16(cell + 2u);
-        base = (sint32)((orientation & 65532u) << 16) >> 14;
-        heights = r_u32(r_u32(0x80077644u) + 24u) + 24u * r_u8(cell);
-        for (uint32 i = 0u; i < 9u; ++i)
-        {
-            sint32 offset = r_s8(0x800739FCu + 9u * (orientation & 3u) + i);
-            uint32 height = (uint32)(sint32)r_s8(heights + (uint32)offset + 12u);
-            w_u32(output + 4u * i, (uint32)base + (height << 6));
-        }
-        return sub_800257A0(0x800665D8u);
-    }
-outside:
-    for (uint32 i = 0u; i < 9u; ++i)
-        w_u32(output + 4u * i, 0x0DEA2B16u);
-    return sub_800257A0(0x800665D8u);
-}
-
-
-uint32 sub_80025ABC(uint32 a1)
-{
-    FUNCTION_MARKER(0x80025abcu, "SLES_008.65");
-    uint32 local_objects = ob_draft_scratch_acquire(152u);
-  sint32 v2;
-  uint32 v3;
-  sint32 v4;
-  uint32 v5;
-  sint32 result;
-  sint32 v7;
-  sint32 v8;
-  sint32 v9;
-  sint32 v10;
-  sint32 v11;
-  uint32 v12;
-  sint32 v13;
-  uint32 v14;
-  sint32 v15;
-  ;
-  ;
-  ;
-  ;
-  ;
-  v2 = r_u32(a1);
-  v3 = ((r_u32(a1) & 0xFFFFFFC0) >> 4);
-  v4 = r_u32((uint32)(((uint32)((r_u32(a1) & 0x3C)) - (uint32)(2146988604))));
-  v5 = (sub_800551F8(v4, v3, 0) != v3);
-  result = 300;
-  if (!v5)
-  {
-    v5 = (sub_800553D0((local_objects + 0u), 20, v4) != 20);
-    result = 301;
-    if (!v5)
-    {
-      result = 302;
-      if (((sint32)r_u32(local_objects + 0u) == v2))
-      {
-        sub_80026694(a1, (sint32)r_u32(local_objects + 4u), 7);
-        v7 = sub_800553D0(r_u32(a1), (sint32)r_u32(local_objects + 4u), v4);
-        if ((v7 == (sint32)r_u32(local_objects + 4u)))
-        {
-          if ((sint32)r_u32(0x80077090u))
-            ob_draft_unresolved_call(r_u32(0x80077090u), 1u, (uint32)v7);
-          v8 = (sint32)r_u32(local_objects + 16u);
-          v9 = r_u32(a1);
-          v10 = ((sint32)((sint32)r_u32(local_objects + 16u)) < (sint32)(33));
-          if ((sint32)r_u32(local_objects + 16u))
-          {
-            while (1)
-            {
-              v11 = 32;
-              if (v10)
-                v11 = v8;
-              v8 = ((uint32)(v8) - (uint32)(v11));
-              if ((sub_800553D0((local_objects + 24u), (sint32)((uint32)(4) * (uint32)(v11)), v4) != (sint32)((uint32)(4) * (uint32)(v11))))
-                { uint32 draft_return = 304; ob_draft_scratch_release(local_objects);  return draft_return; }
-              v12 = (local_objects + 24u);
-              if (v11)
-                break;
-              LABEL_19:
-              v10 = ((sint32)(v8) < (sint32)(33));
-
-              if (!v8)
-                goto LABEL_20;
-            }
-
-            while (1)
-            {
-              v13 = r_u32((uint32)(v12));
-              v5 = ((uint32)((sint32)((uint32)((sint32)r_u32(local_objects + 4u)) - (uint32)(4))) < r_u32((uint32)(v12)));
-              v12 += (4) * 1u;
-              if (v5)
-                { uint32 draft_return = 305; ob_draft_scratch_release(local_objects);  return draft_return; }
-              v14 = (uint32)((sint32)((uint32)(v9) + (uint32)(v13)));
-              v15 = sub_80027DF8(r_u16((uint32)((sint32)((uint32)(v9) + (uint32)(v13)))));
-              w_u32(v14, v15);
-              if (!v15)
-                { uint32 draft_return = 306; ob_draft_scratch_release(local_objects);  return draft_return; }
-              if (!(--v11))
-                goto LABEL_19;
-            }
-
-          }
-          else
-          {
-            LABEL_20:
-            sub_80026898(a1, r_u16(local_objects + 14u));
-
-            result = 0;
-            if ((sint32)r_u32(0x8007708cu))
-            {
-              result = 0;
-              if (((r_u32(a1) & 3) == 0))
-              {
-                (w_u16((uint32)(((uint32)(r_u32(a1)) - (uint32)(6))), (r_u16((uint32)(((uint32)(r_u32(a1)) - (uint32)(6)))) + 1u)), r_u16((uint32)(((uint32)(r_u32(a1)) - (uint32)(6)))));
-                { uint32 draft_return = 0; ob_draft_scratch_release(local_objects);  return draft_return; }
-              }
-            }
-          }
-        }
-        else
-        {
-          { uint32 draft_return = 303; ob_draft_scratch_release(local_objects);  return draft_return; }
-        }
-      }
-    }
-  }
-  { uint32 draft_return = result; ob_draft_scratch_release(local_objects);  return draft_return; }
-}
 
 
 uint32 sub_80050088(uint32 a1, uint32 a2, uint32 a3, uint32 a4)
@@ -415,7 +191,7 @@ uint32 sub_80050088(uint32 a1, uint32 a2, uint32 a3, uint32 a4)
     }
   }
   if ((r_u32((a1 + (6) * 4u)) == (sint32)(0u - (uint32)(1))))
-    a2 = (sint32)((uint32)((sint32)r_u32(0x800775ccu)) - (uint32)(a2));
+    a2 = (sint32)((uint32)((sint32)world_grid.cell_size_q8) - (uint32)(a2));
   if ((v4 != a4))
     a2 = ((uint32)(a2) + (uint32)((sint32)((uint32)((sint32)((uint32)(v4) - (uint32)(a4))) * (uint32)(r_u32((a1 + (19) * 4u))))));
   v9 = r_u32((a1 + (19) * 4u));
@@ -448,14 +224,14 @@ uint32 sub_80050088(uint32 a1, uint32 a2, uint32 a3, uint32 a4)
   v15 = r_u32((a1 + (19) * 4u));
   if (v15 == 0)
     return ob_native_missing_value(0x80050088u, "BREAK 7 signed division by zero");
-  if (v15 == -1 && r_u32(0x800775D8u) == 0x80000000u)
+  if (v15 == -1 && world_grid.third_cell_q8 == 0x80000000u)
     return ob_native_missing_value(0x80050088u, "BREAK 6 signed division overflow");
-  v16 = ((sint32)r_u32(0x800775D8u)) % v15;
-  v17 = ((sint32)((sint32)r_u32(0x800775d8u)) / (sint32)(v15));
-  v18 = ((sint32)((sint32)r_u32(0x800775d8u)) % (sint32)(v15));
+  v16 = ((sint32)world_grid.third_cell_q8) % v15;
+  v17 = ((sint32)((sint32)world_grid.third_cell_q8) / (sint32)(v15));
+  v18 = ((sint32)((sint32)world_grid.third_cell_q8) % (sint32)(v15));
   if (((sint32)(v16) < (sint32)(0)))
   {
-    v17 = (sint32)((uint32)(((sint32)((sint32)r_u32(0x800775d8u)) / (sint32)(v15))) - (uint32)(1));
+    v17 = (sint32)((uint32)(((sint32)((sint32)world_grid.third_cell_q8) / (sint32)(v15))) - (uint32)(1));
     v18 = (sint32)((uint32)(v16) + (uint32)(v15));
   }
   v19 = (sint32)((uint32)(v7) + (uint32)(v18));
@@ -534,195 +310,81 @@ uint32 sub_800352B4(uint32 a1)
   v5 = r_u16(a1 + 16);
   v6 = r_u16(a1 + 18);
   w_u32(0x80077598u, (sint32)(a1));
-  w_u16(0x800775f0u, v3);
-  w_u16(0x800775a4u, v4);
-  w_u16(0x80077410u, v5);
-  w_u16(0x800775a6u, v6);
-  w_u16(0x80077388u, v2);
-  if (((sint32)((uint32)(24) * (uint32)(v2)) >= (uint32)((sint32)r_u32(0x8007759cu))))
+  mesh_state.polygon_count = (uint16)(v3);
+  mesh_state.edge_count = (uint16)(v4);
+  mesh_state.stream_count = (uint16)(v5);
+  mesh_state.indexed_attributes = (uint16)(v6);
+  mesh_state.vertex_count = (uint16)(v2);
+  if (((sint32)((uint32)(24) * (uint32)(v2)) >= (uint32)((sint32)geometry_scratch_remaining)))
   {
     w_u32(0x80077574u, sub_8002D98C((sint32)((uint32)(24) * (uint32)(v2))));
   }
   else
   {
-    w_u32(0x8007759cu, ((uint32)((sint32)r_u32(0x8007759cu)) - (uint32)((sint32)((uint32)(24) * (uint32)(v2)))));
+    geometry_scratch_remaining = ((uint32)((sint32)geometry_scratch_remaining) - (uint32)((sint32)((uint32)(24) * (uint32)(v2))));
     w_u32(0x80077574u, (sint32)r_u32(0x80077530u));
     w_u32(0x80077530u, ((uint32)((sint32)r_u32(0x80077530u)) + (uint32)((sint32)((uint32)(24) * (uint32)(v2)))));
   }
-  v7 = (sint32)((uint32)(44) * (uint32)((uint16)((sint16)r_u16(0x800775a4u))));
-  if ((v7 >= (sint32)r_u32(0x8007759cu)))
+  v7 = (sint32)((uint32)(44) * (uint32)((uint16)((sint16)mesh_state.edge_count)));
+  if ((v7 >= (sint32)geometry_scratch_remaining))
   {
-    w_u32(0x80077518u, sub_8002D98C((sint32)((uint32)(44) * (uint32)((uint16)((sint16)r_u16(0x800775a4u))))));
+    w_u32(0x80077518u, sub_8002D98C((sint32)((uint32)(44) * (uint32)((uint16)((sint16)mesh_state.edge_count)))));
   }
   else
   {
-    w_u32(0x8007759cu, ((uint32)((sint32)r_u32(0x8007759cu)) - (uint32)(v7)));
+    geometry_scratch_remaining = ((uint32)((sint32)geometry_scratch_remaining) - (uint32)(v7));
     w_u32(0x80077518u, (sint32)r_u32(0x80077530u));
     w_u32(0x80077530u, ((uint32)((sint32)r_u32(0x80077530u)) + (uint32)(v7)));
   }
-  v8 = ((sint32)((uint32)((sint32)((uint32)(2) * (uint32)(((uint32)((uint16)((sint16)r_u16(0x800775f0u))) + (uint32)((sint32)((uint32)(3) * (uint32)(r_u16(a1)))))))) + (uint32)(3)) & 0xFFFFFFFC);
-  if ((v8 >= (sint32)r_u32(0x8007759cu)))
+  v8 = ((sint32)((uint32)((sint32)((uint32)(2) * (uint32)(((uint32)((uint16)((sint16)mesh_state.polygon_count)) + (uint32)((sint32)((uint32)(3) * (uint32)(r_u16(a1)))))))) + (uint32)(3)) & 0xFFFFFFFC);
+  if ((v8 >= (sint32)geometry_scratch_remaining))
   {
-    w_u32(0x800775e4u, sub_8002D98C(((sint32)((uint32)((sint32)((uint32)(2) * (uint32)(((uint32)((uint16)((sint16)r_u16(0x800775f0u))) + (uint32)((sint32)((uint32)(3) * (uint32)(r_u16(a1)))))))) + (uint32)(3)) & 0xFFFFFFFC)));
+    w_u32(0x800775e4u, sub_8002D98C(((sint32)((uint32)((sint32)((uint32)(2) * (uint32)(((uint32)((uint16)((sint16)mesh_state.polygon_count)) + (uint32)((sint32)((uint32)(3) * (uint32)(r_u16(a1)))))))) + (uint32)(3)) & 0xFFFFFFFC)));
   }
   else
   {
-    w_u32(0x8007759cu, ((uint32)((sint32)r_u32(0x8007759cu)) - (uint32)(v8)));
+    geometry_scratch_remaining = ((uint32)((sint32)geometry_scratch_remaining) - (uint32)(v8));
     w_u32(0x800775e4u, (sint32)r_u32(0x80077530u));
     w_u32(0x80077530u, ((uint32)((sint32)r_u32(0x80077530u)) + (uint32)(v8)));
   }
-  v9 = (sint32)((uint32)(4) * (uint32)((uint16)((sint16)r_u16(0x80077410u))));
-  if ((v9 >= (sint32)r_u32(0x8007759cu)))
+  v9 = (sint32)((uint32)(4) * (uint32)((uint16)((sint16)mesh_state.stream_count)));
+  if ((v9 >= (sint32)geometry_scratch_remaining))
   {
-    w_u32(0x800773a4u, sub_8002D98C((sint32)((uint32)(4) * (uint32)((uint16)((sint16)r_u16(0x80077410u))))));
+    w_u32(0x800773a4u, sub_8002D98C((sint32)((uint32)(4) * (uint32)((uint16)((sint16)mesh_state.stream_count)))));
   }
   else
   {
-    w_u32(0x8007759cu, ((uint32)((sint32)r_u32(0x8007759cu)) - (uint32)(v9)));
+    geometry_scratch_remaining = ((uint32)((sint32)geometry_scratch_remaining) - (uint32)(v9));
     w_u32(0x800773a4u, (sint32)r_u32(0x80077530u));
     w_u32(0x80077530u, ((uint32)((sint32)r_u32(0x80077530u)) + (uint32)(v9)));
   }
   if (((r_u16(a1 + 6) & 1) != 0))
   {
     v10 = (sint32)((uint32)(16) * (uint32)(r_u16(a1 + 20)));
-    if ((v10 >= (sint32)r_u32(0x8007759cu)))
+    if ((v10 >= (sint32)geometry_scratch_remaining))
     {
       w_u32(0x80077648u, sub_8002D98C((sint32)((uint32)(16) * (uint32)(r_u16(a1 + 20)))));
     }
     else
     {
-      w_u32(0x8007759cu, ((uint32)((sint32)r_u32(0x8007759cu)) - (uint32)(v10)));
+      geometry_scratch_remaining = ((uint32)((sint32)geometry_scratch_remaining) - (uint32)(v10));
       w_u32(0x80077648u, (sint32)r_u32(0x80077530u));
       w_u32(0x80077530u, ((uint32)((sint32)r_u32(0x80077530u)) + (uint32)(v10)));
     }
   }
-  if (((uint32)((sint32)r_u32(0x8007759cu)) <= 0x210))
+  if (((uint32)((sint32)geometry_scratch_remaining) <= 0x210))
   {
     result = sub_8002D98C(528);
     w_u32(0x800773dcu, result);
   }
   else
   {
-    w_u32(0x8007759cu, ((uint32)((sint32)r_u32(0x8007759cu)) - (uint32)(528)));
+    geometry_scratch_remaining = ((uint32)((sint32)geometry_scratch_remaining) - (uint32)(528));
     w_u32(0x800773dcu, (sint32)r_u32(0x80077530u));
     result = (sint32)((uint32)((sint32)r_u32(0x80077530u)) + (uint32)(528));
     w_u32(0x80077530u, ((uint32)((sint32)r_u32(0x80077530u)) + (uint32)(528)));
   }
   w_u32(0x80077628u, 0);
-  return result;
-}
-
-
-uint32 sub_80012758(uint32 a1)
-{
-    FUNCTION_MARKER(0x80012758u, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_80063B94 */
-    /* TODO: Bind external adapter for sub_80063BD4 */
-    /* TODO: Bind external adapter for sub_80063BA4 */
-  sint32 v2;
-  sint32 v3;
-  sint32 v4;
-  sint32 result;
-  sint32 v6;
-  sint32 v7;
-  sint32 v8;
-  sint32 v9;
-  sint32 v10;
-  sint32 v11;
-  sint32 v12;
-  sint32 v13;
-  sint32 v14;
-  sint32 v15;
-  v2 = 0;
-  sub_80012294();
-  do
-    v3 = sub_80013794(a1);
-  while (!ob_draft_unresolved_call(0x80063b94u, 1u, v3));
-  v4 = sub_8001221C();
-  if ((v4 == 1))
-  {
-    v6 = (sint32)((uint32)(552) * (uint32)(a1));
-    w_u32((uint32)((sint32)((uint32)(v6) - (uint32)(2146919128))), 4);
-    w_u32((uint32)((sint32)((uint32)(v6) - (uint32)(2146919124))), 1);
-    return 4;
-  }
-  if (v4)
-  {
-    if ((v4 != 2))
-    {
-      if ((v4 == 3))
-      {
-        v2 = 1;
-        v8 = (sint32)((uint32)(552) * (uint32)(a1));
-        w_u32((uint32)((sint32)((uint32)(v8) - (uint32)(2146919128))), 3);
-        w_u32((uint32)((sint32)((uint32)(v8) - (uint32)(2146919124))), 1);
-      }
-      sub_8001237C();
-      do
-        v9 = sub_80013794(a1);
-      while (!ob_draft_unresolved_call(0x80063bd4u, 1u, v9));
-      sub_800122EC();
-      sub_80012294();
-      do
-        v10 = sub_80013794(a1);
-      while (!ob_draft_unresolved_call(0x80063ba4u, 1u, v10));
-      v11 = sub_8001221C();
-      if ((v11 != 1))
-      {
-        if (!v11)
-        {
-          v14 = (sint32)((uint32)(16) * (uint32)(a1));
-          if (!v2)
-          {
-            w_u32((uint32)((sint32)((uint32)((sint32)((uint32)(552) * (uint32)(a1))) - (uint32)(2146919128))), 0);
-            v14 = (sint32)((uint32)(16) * (uint32)(a1));
-          }
-          return r_u32((uint32)((sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)((uint32)((sint32)((uint32)(4) * (uint32)((sint32)((uint32)(v14) + (uint32)(a1))))) + (uint32)(a1))))) - (uint32)(2146919128))));
-        }
-        if ((v11 == 2))
-        {
-          v12 = (sint32)((uint32)(16) * (uint32)(a1));
-        }
-        else
-        {
-          v12 = (sint32)((uint32)(16) * (uint32)(a1));
-          if ((v11 != 3))
-          {
-            v13 = (sint32)((uint32)(17) * (uint32)(a1));
-            LABEL_29:
-            w_u32((uint32)((sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)((uint32)((sint32)((uint32)(4) * (uint32)(v13))) + (uint32)(a1))))) - (uint32)(2146919128))), 4);
-
-            v14 = (sint32)((uint32)(16) * (uint32)(a1));
-            return r_u32((uint32)((sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)((uint32)((sint32)((uint32)(4) * (uint32)((sint32)((uint32)(v14) + (uint32)(a1))))) + (uint32)(a1))))) - (uint32)(2146919128))));
-          }
-        }
-        v15 = (sint32)((uint32)(8) * (uint32)((sint32)((uint32)((sint32)((uint32)(4) * (uint32)((sint32)((uint32)(v12) + (uint32)(a1))))) + (uint32)(a1))));
-        w_u32((uint32)((sint32)((uint32)(v15) - (uint32)(2146919128))), v11);
-        w_u32((uint32)((sint32)((uint32)(v15) - (uint32)(2146919124))), 1);
-        v14 = (sint32)((uint32)(16) * (uint32)(a1));
-        return r_u32((uint32)((sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)((uint32)((sint32)((uint32)(4) * (uint32)((sint32)((uint32)(v14) + (uint32)(a1))))) + (uint32)(a1))))) - (uint32)(2146919128))));
-      }
-      v13 = (sint32)((uint32)(17) * (uint32)(a1));
-      goto LABEL_29;
-    }
-    v7 = (sint32)((uint32)(552) * (uint32)(a1));
-    w_u32((uint32)((sint32)((uint32)(v7) - (uint32)(2146919128))), 2);
-    w_u32((uint32)((sint32)((uint32)(v7) - (uint32)(2146919124))), 1);
-    result = 2;
-    if (!a1)
-      return 5;
-  }
-  else
-    if (sub_800129FC(a1))
-  {
-    w_u32((uint32)((sint32)((uint32)((sint32)((uint32)(552) * (uint32)(a1))) - (uint32)(2146919128))), 0);
-    return 0;
-  }
-  else
-  {
-    w_u32((uint32)((sint32)((uint32)((sint32)((uint32)(552) * (uint32)(a1))) - (uint32)(2146919128))), 1);
-    return 1;
-  }
   return result;
 }
 
@@ -749,7 +411,7 @@ uint32 sub_8004F758(uint32 a1, uint32 a2)
   ;
   v4 = r_u32((uint32)(((uint32)(a1) + (uint32)(24))));
   v5 = (uint32)((sint32)r_u32(0x800770f4u));
-  sub_800455DC(v4, a2);
+  update_node_position(v4, a2);
   v6 = r_u32((uint32)(((uint32)(a1) + (uint32)(208))));
   w_u32((uint32)(((uint32)(a1) + (uint32)(156))), 2147483393);
   w_u32((uint32)(((uint32)(a1) + (uint32)(160))), 2147483393);
@@ -826,7 +488,7 @@ uint32 sub_8004F758(uint32 a1, uint32 a2)
 uint32 sub_80016768(void)
 {
     FUNCTION_MARKER(0x80016768u, "SLES_008.65");
-    uint32 phase = r_u8(0x8006C231u) & 252u;
+    uint32 phase = game_session.level & 252u;
     uint32 sequence = r_u32(0x80065F24u + phase);
     for (uint32 i = 0u; i < 12u; ++i)
     {
@@ -838,7 +500,7 @@ uint32 sub_80016768(void)
         ob_append_textured_glyph(glyph, 1u, 0u, 14u, 14u, left, 226u, 4u);
         ob_append_textured_glyph(glyph, 0u, 0u, 14u, 14u, right, 226u, 6u);
     }
-    sequence = r_u32(0x80065F38u + (r_u8(0x8006C231u) & 252u));
+    sequence = r_u32(0x80065F38u + (game_session.level & 252u));
     for (uint32 i = 0u; i < 7u; ++i)
     {
         uint32 glyph = r_u32(0x80065F48u + 4u * r_u8(sequence + i));
@@ -850,136 +512,6 @@ uint32 sub_80016768(void)
         ob_append_textured_glyph(glyph, 0u, 0u, 14u, 14u, 346u, bottom, 6u);
     }
     return 7u;
-}
-
-
-uint32 sub_80054EFC(uint32 a1)
-{
-    FUNCTION_MARKER(0x80054efcu, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_80063FB8 */
-    /* TODO: Bind external adapter for sub_80063F68 */
-    /* TODO: Bind external adapter for sub_80063F78 */
-    /* TODO: Bind external adapter for sub_80057CD0 */
-    /* TODO: Bind external adapter for sub_80063F98 */
-    uint32 local_objects = ob_draft_scratch_acquire(52u);
-  uint32 v1;
-  uint32 v2;
-  uint32 i;
-  sint32 v4;
-  sint32 v5;
-  sint32 v6;
-  sint32 v7;
-  sint32 result;
-  sint32 v9;
-  sint32 v10;
-  sint32 v11;
-  sint32 v12;
-  sint32 v13;
-  sint32 v14;
-  sint32 v15;
-  sint32 v16;
-  sint32 v17;
-  sint32 v18;
-  int64_t v19;
-  ;
-  ;
-  ;
-  v1 = a1;
-  v2 = 0;
-  if ((r_u8(a1) == 95))
-    v1 = ((uint32)(a1) + (uint32)(1));
-  for (i = v1;; ((i += 1u)))
-  {
-    v4 = (sint32)(0u - (uint32)(1));
-    if ((v2 >= ob_draft_unresolved_call(0x80063fb8u, 1u, v1)))
-      break;
-    v5 = (uint8)(r_u8(i));
-    ++v2;
-    if (((uint32)((sint32)((uint32)(v5) - (uint32)(97))) < 0x1A))
-      w_u8(i, (sint32)((uint32)(v5) - (uint32)(32)));
-  }
-
-  v6 = 0;
-  v7 = 0;
-  while (((r_u32((uint32)((sint32)((uint32)(v7) - (uint32)(2146920184)))) & 1) != 0))
-  {
-    ++v6;
-    v7 = ((uint32)(v7) + (uint32)(16));
-    if (((sint32)(v6) >= (sint32)(3)))
-      goto LABEL_11;
-  }
-
-  v4 = v6;
-  LABEL_11:
-  result = (sint32)(0u - (uint32)(1));
-
-  if ((v4 != (sint32)(0u - (uint32)(1))))
-  {
-    if ((r_u8(v1) == 92))
-      w_u8(local_objects + 24u, 0u);
-    else
-      w_u16(((local_objects + 24u) + (0) * 2u), (sint16)r_u16(0x800771f0u));
-    ob_draft_unresolved_call(0x80063f68u, 2u, (local_objects + 24u), v1);
-    ob_draft_unresolved_call(0x80063f68u, 2u, (local_objects + 24u), (0x800771f4u));
-    w_u32(local_objects + 48u, (sint32)(0u - (uint32)(1)));
-    v10 = 0;
-    v11 = (sint32)(0u - (uint32)(2146960104));
-    v12 = 0;
-    while (1)
-    {
-      v13 = ob_draft_unresolved_call(0x80063f78u, 2u, v11, (local_objects + 24u));
-      v11 = ((uint32)(v11) + (uint32)(24));
-      if (!v13)
-        break;
-      ++v10;
-      v12 = ((uint32)(v12) + (uint32)(24));
-      if (((sint32)(v10) >= (sint32)(10)))
-        goto LABEL_22;
-    }
-
-    w_u32(local_objects + 48u, r_u32((uint32)((sint32)((uint32)(v12) - (uint32)(2146960084)))));
-    LABEL_22:
-    if (((sint32)r_u32(local_objects + 48u) != (sint32)(0u - (uint32)(1))))
-      goto LABEL_28;
-
-    v9 = 0;
-    v14 = 0;
-    while (1)
-    {
-      ++v14;
-      if (ob_draft_unresolved_call(0x80057cd0u, 2u, (local_objects + 0u), (local_objects + 24u)))
-        break;
-      if (((sint32)(v14) >= (sint32)(1000)))
-        goto LABEL_26;
-    }
-
-    v9 = 1;
-    LABEL_26:
-    result = (sint32)(0u - (uint32)(1));
-
-    if (v9)
-    {
-      sub_80054D50((uint8)((sint8)r_u8(((local_objects + 0u) + (0) * 1u))), (uint8)((sint8)r_u8(((local_objects + 0u) + (1) * 1u))), (uint8)((sint8)r_u8(((local_objects + 0u) + (2) * 1u))), (local_objects + 48u));
-      LABEL_28:
-      v15 = (sint32)((uint32)(24) * (uint32)((sint32)r_u32(0x8007740cu)));
-
-      w_u32((uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(v4))) - (uint32)(2146920184))), ((uint32)(r_u32((uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(v4))) - (uint32)(2146920184))))) | (uint32)(1u)));
-      /* CdSearchFile writes the size field beside its four-byte position output */
-      /* TODO Original cache-hit size is indeterminate and no prior local writer is identified */
-      v16 = (sint32)r_u32(local_objects + 4u);
-      v17 = (sint32)r_u32(local_objects + 48u);
-      w_u32((uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(v4))) - (uint32)(2146920180))), 0);
-      w_u32((uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(v4))) - (uint32)(2146920176))), v17);
-      w_u32((uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(v4))) - (uint32)(2146920172))), v16);
-      ob_draft_unresolved_call(0x80063f98u, 2u, (sint32)((uint32)(v15) - (uint32)(2146960104)), (local_objects + 24u));
-      v18 = (sint32)((uint32)((sint32)r_u32(0x8007740cu)) + (uint32)(1));
-      v19 = (int64_t)(((uint64_t)(1717986919LL) * (uint64_t)((sint32)((uint32)((sint32)r_u32(0x8007740cu)) + (uint32)(1)))));
-      result = v4;
-      w_u32((uint32)((sint32)((uint32)((sint32)((uint32)(24) * (uint32)((sint32)r_u32(0x8007740cu)))) - (uint32)(2146960084))), (sint32)r_u32(local_objects + 48u));
-      w_u32(0x8007740cu, (sint32)((uint32)(v18) - (uint32)((sint32)((uint32)(10) * (uint32)(((uint32)((((sint32)((uint64_t)v19 >> 32)) >> 2)) - (uint32)(((sint32)(v18) >> 31))))))));
-    }
-  }
-  { uint32 draft_return = result; ob_draft_scratch_release(local_objects);  return draft_return; }
 }
 
 
@@ -1047,7 +579,7 @@ uint32 sub_800461E8(uint32 a1, uint32 a2, uint32 a3, uint32 a4)
   sint32 v22;
   sub_80043600(a1, a2, r_u32(a3));
   w_u32(a1, (0x80077128u));
-  v7 = sub_800460B0();
+  v7 = reserve_collision_slot();
   w_u32((uint32)((sint32)((uint32)((sint32)((uint32)(4) * (uint32)(v7))) + (uint32)((sint32)r_u32(0x80077140u)))), a1);
   v8 = r_u32((a1 + (3) * 4u));
   w_u32((a1 + (6) * 4u), v7);
@@ -1200,7 +732,7 @@ void sub_8004A5C4(void)
     for (uint32 item = r_u32(0x80077490u); item != 0u; item = r_u32(item + 28u))
     {
         uint16 flags = r_u16(item + 38u);
-        uint32 handle, map, position, reference;
+        uint32 handle, map, position;
         sint32 x, z, cell_x, cell_z, divisor;
         w_u16(item + 38u, flags & 0xFC2Fu);
         if ((r_u32(item + 36u) & 0x90000u) == 0x10000u)
@@ -1213,27 +745,26 @@ void sub_8004A5C4(void)
             sub_800257CC(handle);
         else
             w_u16(map - 6u, (uint16)(r_u16(map - 6u) + 1u));
-        position = sub_80045464(r_u32(r_u32(item + 24u) + 52u), r_u32(0x800775FCu));
-        reference = r_u32(0x800774F4u);
+        position = sub_80045464(r_u32(r_u32(item + 24u) + 52u), grid_sample_time);
         x = r_s32(position);
         z = r_s32(position + 8u);
-        if ((r_u16(item + 38u) & 4u) != 0u && reference != 0u)
+        if ((r_u16(item + 38u) & 4u) != 0u && grid_follows_camera != 0u)
         {
             sint32 period = r_s32(item + 40u);
             sint32 half = period / 2;
-            sint32 center = r_s32(reference);
+            sint32 center = (sint32)game_camera.target_x;
             if (x < (sint32)((uint32)center - (uint32)half))
                 x = (sint32)((uint32)x + (uint32)period);
             else if ((sint32)((uint32)center + (uint32)half) < x)
                 x = (sint32)((uint32)x - (uint32)period);
             divisor = r_s32(r_u32(0x80077644u));
-            cell_x = ob_a_cell_divide((sint32)((uint32)x + r_u32(0x80077458u)), divisor);
-            center = r_s32(r_u32(0x800774F4u) + 8u);
+            cell_x = ob_a_cell_divide((sint32)((uint32)x + world_grid.origin_x), divisor);
+            center = (sint32)game_camera.target_z;
             if (z < (sint32)((uint32)center - (uint32)half))
                 z = (sint32)((uint32)z + (uint32)period);
             else if ((sint32)((uint32)center + (uint32)half) < z)
                 z = (sint32)((uint32)z - (uint32)period);
-            cell_z = ob_a_cell_divide((sint32)(r_u32(0x80077468u) - (uint32)z), r_s32(r_u32(0x80077644u)));
+            cell_z = ob_a_cell_divide((sint32)(world_grid.origin_z - (uint32)z), r_s32(r_u32(0x80077644u)));
             w_u8(item + 37u, (uint8)(((uint32)cell_x & 15u) + 16u * ((uint32)cell_z & 15u)));
             w_u16(item + 38u, r_u16(item + 38u) | 0x40u);
             map = r_u32(0x80077644u);
@@ -1244,8 +775,8 @@ void sub_8004A5C4(void)
         {
             map = r_u32(0x80077644u);
             divisor = r_s32(map);
-            cell_z = ob_a_cell_divide((sint32)(r_u32(0x80077468u) - (uint32)z), divisor);
-            cell_x = ob_a_cell_divide((sint32)((uint32)x + r_u32(0x80077458u)), divisor);
+            cell_z = ob_a_cell_divide((sint32)(world_grid.origin_z - (uint32)z), divisor);
+            cell_x = ob_a_cell_divide((sint32)((uint32)x + world_grid.origin_x), divisor);
             w_u8(item + 37u, (uint8)(((uint32)cell_x & 15u) | (((uint32)cell_z & 15u) << 4)));
             w_u8(item + 36u, (uint8)(((sint32)((uint32)cell_x << 16) >> 20) +
                 (uint32)((sint32)((uint32)cell_z << 16) >> 20) * (uint32)(sint32)r_s16(map + 4u)));
@@ -1257,92 +788,6 @@ void sub_8004A5C4(void)
         sub_800257A0(r_u32(r_u32(item + 24u) + 40u));
     }
 }
-
-
-uint32 sub_8001E7B0(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9, uint32 a10)
-{
-    FUNCTION_MARKER(0x8001E7B0u, "SLES_008.65");
-    uint32 enabled = r_u8(0x8006C00Cu);
-    if (enabled == 0u) return enabled;
-    enabled = r_u8(0x8006C011u);
-    if (enabled == 0u) return enabled;
-    sint32 slot = (sint32)sub_80020288();
-    if (slot == -1) return (uint32)-1;
-    uint32 resource = 0x800778A0u + 20u * (uint32)a1;
-    uint32 sound = 0x80078540u + 28u * (uint32)slot;
-    uint32 frequency = r_u32(resource + 16u);
-    uint32 volume_product = (a2 & 255u) * r_u8(0x8006C010u);
-    w_u32(sound + 4u, 1u);
-    w_u8(sound + 23u, a3);
-    w_u8(sound + 24u, a4);
-    w_u32(sound + 8u, a10);
-    w_u32(sound, frequency);
-    w_u32(sound + 12u, a9);
-    /* Original signed multiply-high correction computes unsigned byte volume / 255 */
-    w_u8(sound + 22u, volume_product / 255u);
-    sint32 voice = (sint32)sub_800202E8();
-    if (voice == -1) return (uint32)(8u * (uint32)voice);
-    uint32 voice_state = 0x800782A0u + 28u * (uint32)voice;
-    sint32 product = (sint32)((uint32)a9 * frequency);
-    uint32 rounded = (uint32)product + (product < 0 ? 255u : 0u);
-    sint32 pitch = (sint32)(rounded << 8) >> 16;
-    w_u8(sound + 20u, voice);
-    w_u32(voice_state, 1u);
-    w_u32(voice_state + 4u, 1u);
-    w_u32(voice_state + 16u, pitch);
-    w_u32(voice_state + 20u, slot);
-    uint32 attribute = ob_draft_scratch_acquire((uint32)sizeof(SpuVoiceAttr));
-    /* Mask selects only the original pitch and sample address fields */
-    w_u32(attribute, 1u << ((uint32)voice & 31u));
-    w_u32(attribute + 4u, 144u);
-    w_u32(attribute + 28u, r_u32(resource));
-    w_u16(attribute + 20u, pitch);
-    ob_draft_unresolved_call(0x80062EE8u, 1u, attribute);
-    uint32 mode = r_u8(0x80078BECu);
-    uint32 secondary_address = r_u32(resource + 8u);
-    if (mode == 3u && secondary_address != 0u)
-    {
-        sint32 second = (sint32)sub_800202E8();
-        if (second != -1)
-        {
-            uint32 second_state = 0x800782A0u + 28u * (uint32)second;
-            w_u8(sound + 21u, second);
-            w_u32(second_state, 1u);
-            w_u32(second_state + 4u, 1u);
-            w_u32(second_state + 16u, pitch);
-            w_u32(second_state + 20u, slot);
-            w_u32(attribute, 1u << ((uint32)second & 31u));
-            w_u32(attribute + 4u, 144u);
-            w_u32(attribute + 28u, secondary_address);
-            w_u16(attribute + 20u, pitch);
-            ob_draft_unresolved_call(0x80062EE8u, 1u, attribute);
-        }
-    }
-    else if (mode == 4u && (a10 & 4u) != 0u)
-    {
-        w_u32(voice_state + 4u, 2u);
-        sint32 second = (sint32)sub_800202E8();
-        if (second != -1)
-        {
-            uint32 second_state = 0x800782A0u + 28u * (uint32)second;
-            w_u8(sound + 21u, second);
-            w_u32(second_state, 1u);
-            w_u32(second_state + 4u, 1u);
-            w_u32(second_state + 16u, pitch);
-            w_u32(second_state + 20u, slot);
-            w_u32(attribute, 1u << ((uint32)second & 31u));
-            w_u32(attribute + 4u, 144u);
-            w_u32(attribute + 28u, r_u32(resource));
-            w_u16(attribute + 20u, pitch);
-            ob_draft_unresolved_call(0x80062EE8u, 1u, attribute);
-        }
-    }
-    else
-        w_u8(sound + 21u, 255u);
-    ob_draft_scratch_release(attribute);
-    return ob_draft_unresolved_call(0x8001FDA4u, 1u, (uint32)slot);
-}
-
 
 
 uint32 sub_80047450(uint32 a1, uint32 a2, uint32 a3, uint32 a4)
@@ -1529,6 +974,3 @@ uint32 sub_80047450(uint32 a1, uint32 a2, uint32 a3, uint32 a4)
     sub_800479E0(a1);
   { uint32 draft_return = ob_draft_unresolved_call(0x80047a60u, 1u, a1); return draft_return; }
 }
-
-
-

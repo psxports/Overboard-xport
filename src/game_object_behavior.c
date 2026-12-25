@@ -1,3 +1,7 @@
+#include "actor_slots.h"
+#include "boss_turrets.h"
+#include "session.h"
+#include "native_cd_toc.h"
 #include "psx.h"
 #include "draft_signatures.h"
 #include "game_signatures.h"
@@ -126,14 +130,18 @@ uint32 ob_game_800BFF00(uint32 object, uint32 owner, uint32 record, uint32 conte
             ob_draft_unresolved_call(0x800A1D74u, 2u, object, context);
             ob_draft_unresolved_call(0x800A08A0u, 2u, object, context);
             uint32 current_resource = r_u32(object + 292u);
-            w_u32(0x8007FAD0u, 8u);
+            music.requested_track = 8u;
             w_u32(0x800C8358u, object);
             size = ob_draft_unresolved_call(0x800901A8u, 1u, current_resource) & 0xFFFFu;
             size += r_u16(properties + 40u);
             size += r_u16(properties + 42u);
-            w_u32(0x800D6498u, size);
-            w_u32(0x800C835Cu, size);
-            return ob_draft_unresolved_call(0x800A2D4Cu, 1u, record);
+            level_hud.maximum_health = size;
+            level_hud.health = size;
+            {
+                uint32 home_x = set_boss_home((SCENE_POSITION){r_u32(record), r_u32(record + 4), r_u32(record + 8)});
+                ob_native_pump();
+                return home_x;
+            }
         }
         uint32 current_resource;
         if (resource == 36u)
@@ -141,7 +149,7 @@ uint32 ob_game_800BFF00(uint32 object, uint32 owner, uint32 record, uint32 conte
             ob_draft_unresolved_call(0x800A29E0u, 2u, object, 1u);
             ob_draft_unresolved_call(0x800A1D74u, 2u, object, context);
             ob_draft_unresolved_call(0x800AA62Cu, 2u, object, context);
-            w_u32(0x8007FAD0u, 18u);
+            music.requested_track = 18u;
             ob_draft_unresolved_call(0x800A1BD4u, 2u, object, 0u);
             w_u8(properties + 81u, 0u);
             current_resource = r_u32(object + 292u);
@@ -150,13 +158,17 @@ uint32 ob_game_800BFF00(uint32 object, uint32 owner, uint32 record, uint32 conte
         {
             ob_draft_unresolved_call(0x800A2C78u, 1u, properties);
             current_resource = r_u32(object + 292u);
-            w_u32(0x8007FAD0u, 28u);
+            music.requested_track = 28u;
         }
         w_u32(0x800C8358u, object);
         size = ob_draft_unresolved_call(0x800901A8u, 1u, current_resource) & 0xFFFFu;
-        w_u32(0x800D6498u, size);
-        w_u32(0x800C835Cu, size);
-        return ob_draft_unresolved_call(0x800A2D4Cu, 1u, 0x8006C160u);
+        level_hud.maximum_health = size;
+        level_hud.health = size;
+        {
+            uint32 home_x = set_boss_home((SCENE_POSITION){0});
+            ob_native_pump();
+            return home_x;
+        }
     }
     if (resource == 39u)
     {
@@ -177,8 +189,8 @@ uint32 ob_game_800BFF00(uint32 object, uint32 owner, uint32 record, uint32 conte
             w_u16(object + 320u, 0x2000u);
             w_u32(0x800C8358u, object);
             size = ob_draft_unresolved_call(0x800901A8u, 1u, current_resource) & 0xFFFFu;
-            w_u32(0x800D6498u, size);
-            w_u32(0x800C835Cu, size);
+            level_hud.maximum_health = size;
+            level_hud.health = size;
             w_u32(object + 332u, context);
         }
         uint32 entry = 0x800CBA60u;
@@ -189,26 +201,36 @@ uint32 ob_game_800BFF00(uint32 object, uint32 owner, uint32 record, uint32 conte
                 ob_draft_unresolved_call(0x800A9E30u, 5u,
                     r_u32(r_u32(candidate + 108u)), 0u, 1200u, 0u, 1u);
         }
-        w_u32(0x8007FAD0u, 13u);
-        return ob_draft_unresolved_call(0x800A2D4Cu, 1u, record);
+        music.requested_track = 13u;
+        {
+            uint32 home_x = set_boss_home((SCENE_POSITION){r_u32(record), r_u32(record + 4), r_u32(record + 8)});
+            ob_native_pump();
+            return home_x;
+        }
     }
     if (resource == 37u)
-        return ob_draft_unresolved_call(0x800A2D4Cu, 1u, record);
+        {
+            uint32 home_x = set_boss_home((SCENE_POSITION){r_u32(record), r_u32(record + 4), r_u32(record + 8)});
+            ob_native_pump();
+            return home_x;
+        }
     if (resource == 32u)
     {
-        ob_draft_unresolved_call(0x8009C428u, 3u, owner, object, context);
+        boss_turrets_init(owner, object, context);
+        ob_native_pump();
         uint32 output = r_u32(object + 108u);
         node = ob_draft_unresolved_call(0x800437C4u, 2u,
             r_u32(r_u32(object + 44u) + 12u), 66002u);
         effect = ob_draft_unresolved_call(0x800A9D9Cu, 4u, node, 0u, 300u, 0u);
         w_u32(output, effect);
         uint32 current_resource = r_u32(object + 292u);
-        w_u32(0x8007FAD0u, 23u);
+        music.requested_track = 23u;
         w_u32(0x800C8358u, object);
         size = (ob_draft_unresolved_call(0x800901A8u, 1u, current_resource) & 0xFFFFu) + 64000u;
-        w_u32(0x800D6498u, size);
-        w_u32(0x800C835Cu, size);
-        ob_draft_unresolved_call(0x800A2D4Cu, 1u, 0x8006C160u);
+        level_hud.maximum_health = size;
+        level_hud.health = size;
+        set_boss_home((SCENE_POSITION){0});
+        ob_native_pump();
         w_u8(object + 339u, 5u);
         w_u32(object + 332u, context);
         return 5u;

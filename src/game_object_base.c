@@ -1,3 +1,6 @@
+#include "results.h"
+#include "session.h"
+#include "controls.h"
 #include "psx.h"
 #include "draft_signatures.h"
 #include "game_signatures.h"
@@ -150,18 +153,18 @@ uint32 ob_game_800BCFBC(uint32 object, uint32 owner, uint32 record, uint32 conte
     case 255u:
         data = r_u32(object + 108u);
         w_u32(data, 0u);
-        uint32 initial = r_u8(0x8006C246u);
+        uint32 initial = arena_options.wins;
         w_u8(data + 47u, 0u);
         w_u32(data + 92u, 0u);
         w_u16(data + 172u, 0u);
         w_u16(data + 104u, 65535u);
         w_u8(data + 44u, initial);
-        if (r_u8(0x8006C230u) >= 2u)
+        if (game_session.player_count >= 2u)
         {
             w_u8(data + 44u, 0u);
             for (uint32 i = 0u; i < 8u; ++i)
             {
-                sint32 value = r_s8(0x8006C254u + i);
+                sint32 value = (sint8)arena_options.weapon_level[i];
                 if (value != 0)
                 {
                     w_u8(data + 130u + i, (uint32)value - 1u);
@@ -171,35 +174,38 @@ uint32 ob_game_800BCFBC(uint32 object, uint32 owner, uint32 record, uint32 conte
                     w_u8(data + 106u + i, 0u);
             }
             for (uint32 i = 0u; i < 5u; ++i)
-                w_u16(data + 120u + i * 2u, r_u16(0x8006C24Au + i * 2u));
+                w_u16(data + 120u + i * 2u, arena_options.ammo[i]);
         }
         else
         {
-            w_u8(data + 44u, r_u8(0x800899F2u));
+            w_u8(data + 44u, checkpoint.selected_weapon);
             for (uint32 i = 0u; i < 13u; ++i)
             {
-                w_u8(data + 106u + i, r_u8(0x800899CEu + i));
-                w_u8(data + 130u + i, r_u8(0x800899DBu + i));
+                w_u8(data + 106u + i, checkpoint.owned[i]);
+                w_u8(data + 130u + i, checkpoint.weapon_level[i]);
             }
             for (uint32 i = 0u; i < 5u; ++i)
-                w_u16(data + 120u + i * 2u, r_u16(0x800899E8u + i * 2u));
-        }
-        for (uint32 table = 0u; table < 5u; ++table)
-            for (uint32 i = 0u; i < 13u; ++i)
             {
-                uint32 value = r_u32(0x800899F8u + table * 52u + i * 4u);
-                uint32 destination = r_u32(0x80065CB0u + table * 4u);
-                w_u32(destination + i * 4u, value);
+                w_u16(data + 120u + i * 2u, checkpoint.ammo[i]);
             }
+        }
+        for (uint32 table = 0u; table < CONTROL_PLAYERS; ++table)
+        {
+            for (uint32 i = 0u; i < CONTROL_SAVED_BUTTONS; ++i)
+            {
+                uint32 value = checkpoint.button[table][i];
+                control_mappings[table].button[i] = value;
+            }
+        }
         w_u16(data + 152u, 0u);
         w_u16(data + 154u, 0u);
         w_u16(data + 156u, 0u);
         w_u16(data + 48u, r_u16(record + 16u));
         child = r_u32(object + 124u);
-        w_u32(0x80089990u, context + 500u);
+        round_state.fade_time_ms = context + 500u;
         w_u32(child + 8u, context);
         child = r_u32(object + 124u);
-        w_u8(0x80086A2Cu, 255u);
+        round_state.fade_intensity = 255u;
         w_u32(child + 12u, context);
         child = r_u32(object + 124u);
         uint32 angle = r_u16(record + 16u);

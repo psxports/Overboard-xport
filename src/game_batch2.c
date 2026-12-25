@@ -1,9 +1,22 @@
+#include "native_heap.h"
+#include "scene_matrices.h"
+#include "fixed_angles.h"
+#include "actor_slots.h"
+#include "collision_slots.h"
+#include "texture.h"
+#include "frame.h"
+#include "world_grid.h"
+#include "results.h"
+#include "session.h"
+#include "sound.h"
+#include "native_cd_toc.h"
+#include "native_runtime.h"
+#include "game_clock.h"
 #include "xport.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "native_extra_signatures.h"
 #include "draft_signatures.h"
-#include "movie_player.h"
 #include "decomp_208_signatures.h"
 
 static uint32 ob_batch2_load_unaligned(uint32 address)
@@ -125,12 +138,6 @@ uint32 ob_game_800C1944(uint32 object)
     return (r_u8(object + 56) & 8) != 0;
 }
 
-uint32 ob_movie_8008E3B4(void)
-{
-    FUNCTION_MARKER(0x8008E3B4, "MOVIE.BIN");
-    return r_u32(r_u32(0x8008E9D8));
-}
-
 uint32 ob_game_800A9E30(uint32 object, uint32 x, uint32 y, uint32 z, uint32 value)
 {
     FUNCTION_MARKER(0x800A9E30, "GAME.BIN");
@@ -180,26 +187,7 @@ uint32 ob_main_800346CC(uint32 handle)
     return ob_release_pool_cell(handle);
 }
 
-uint32 ob_game_800A2D4C(uint32 position)
-{
-    FUNCTION_MARKER(0x800A2D4C, "GAME.BIN");
-    uint32 x = r_u32(position);
-    uint32 y = r_u32(position + 4);
-    uint32 z = r_u32(position + 8);
-    w_u32(0x800C84E0, x);
-    w_u32(0x800C84E4, y);
-    w_u32(0x800C84E8, z);
-    return x;
-}
-
-uint32 ob_main_8001CE24(void)
-{
-    FUNCTION_MARKER(0x8001CE24, "SLES_008.65");
-    sub_80026758(0x8006BCC0);
-    return 0;
-}
-
-uint32 ob_main_80033F24(uint32 handle, uint32 previous)
+uint32 relocate_model_resource(uint32 handle, uint32 previous)
 {
     FUNCTION_MARKER(0x80033F24, "SLES_008.65");
     uint32 geometry = r_u32(handle);
@@ -218,7 +206,7 @@ uint32 ob_main_8004A2C4(void)
     return ob_memory_release_reference(0x800665D8);
 }
 
-uint32 ob_main_8004B98C(uint32 handle, uint32 previous)
+uint32 relocate_effect_resource(uint32 handle, uint32 previous)
 {
     FUNCTION_MARKER(0x8004B98C, "SLES_008.65");
     uint32 tables = r_u32(handle);
@@ -244,7 +232,8 @@ uint32 ob_game_800BCB90(uint32 object, uint32 first, uint32 second)
 uint32 ob_main_800121A4(void)
 {
     FUNCTION_MARKER(0x800121A4, "SLES_008.65");
-    ob_draft_unresolved_call(0x8001E074, 0);
+    sound_stop_all();
+    ob_native_pump();
     return ob_enable_audio_processing();
 }
 
@@ -259,12 +248,6 @@ uint32 ob_main_80026710(uint32 handle, uint32 size)
 {
     FUNCTION_MARKER(0x80026710, "SLES_008.65");
     return sub_800271EC(r_u32(handle) - 40, size);
-}
-
-uint32 ob_main_8001CF2C(uint32 index)
-{
-    FUNCTION_MARKER(0x8001CF2C, "SLES_008.65");
-    return r_u8(r_u32(0x8006BCC0) + 376 * index + 881) != 0;
 }
 
 uint32 ob_main_80024B70(void)
@@ -302,17 +285,9 @@ uint32 ob_game_800AFF34(uint32 object, uint32 unused, uint32 time)
 uint32 ob_game_800C0594(uint32 object)
 {
     FUNCTION_MARKER(0x800C0594, "GAME.BIN");
-    sub_8001195C((uint32)(sint32)r_s16(object + 306));
+    sound_stop_voice((uint32)(sint32)r_s16(object + 306));
     w_u16(object + 306, 0xFFFF);
     return UINT32_MAX;
-}
-
-uint32 ob_main_8001CDE4(void)
-{
-    FUNCTION_MARKER(0x8001CDE4, "SLES_008.65");
-    sub_80026694(0x8006BCC0, 0x2000, 0);
-    ob_draft_unresolved_call(0x80063FD8, 3, r_u32(0x8006BCC0), 0, 0x2000);
-    return 0;
 }
 
 uint32 ob_main_800320F8(uint32 object, uint32 flags)
@@ -372,14 +347,6 @@ uint32 ob_game_800B41B8(uint32 data, uint32 index, uint32 amount)
     return clamped;
 }
 
-uint32 ob_movie_8008DFE0(uint32 mode)
-{
-    FUNCTION_MARKER(0x8008DFE0, "MOVIE.BIN");
-    if (mode)
-        return (ob_movie_8008E3B4() >> 24) & 1;
-    return ob_draft_unresolved_call(0x8008E31C, 0);
-}
-
 uint32 ob_game_800A1C68(uint32 object)
 {
     FUNCTION_MARKER(0x800A1C68, "GAME.BIN");
@@ -425,50 +392,30 @@ uint32 ob_main_80034724(uint32 handle)
     return ob_release_pool_cell(handle);
 }
 
-uint32 ob_main_80015F24(uint32 character)
+static uint32 orthonormalize_matrix(uint32 matrix)
 {
-    FUNCTION_MARKER(0x80015F24, "SLES_008.65");
-    uint32 table = 0x80065E3C;
-    uint32 code = 32;
-    uint32 entry = r_u16(table);
-    character &= 0xFFFF;
-    while (entry)
-    {
-        if (entry == character)
-            return code & 0xFF;
-        table += 2;
-        entry = r_u16(table);
-        ++code;
-    }
-    return 63;
-}
-
-uint32 ob_main_8001DE60(void)
-{
-    FUNCTION_MARKER(0x8001DE60, "SLES_008.65");
-    uint32 result = r_u8(0x8006C00C);
-    if (result)
-    {
-        uint32 enabled = r_u8(0x8006C00D);
-        result = 6;
-        if (enabled)
-        {
-            uint32 attributes = ob_draft_scratch_acquire(24);
-            w_u32(attributes, 6);
-            w_u16(attributes + 8, 0);
-            w_u16(attributes + 10, 0);
-            result = ob_draft_unresolved_call(0x80061924, 1, attributes);
-            w_u8(0x8006C00E, 0);
-            ob_draft_scratch_release(attributes);
-        }
-    }
+    FUNCTION_MARKER(0x8002F420, "SLES_008.65");
+    SHORT_VECTOR row = {r_s16(matrix), r_s16(matrix + 2), r_s16(matrix + 4)};
+    normalize_polar_q14(row, &row);
+    w_u16(matrix, (uint16)row.x);
+    w_u16(matrix + 2, (uint16)row.y);
+    w_u16(matrix + 4, (uint16)row.z);
+    ob_main_800305CC(matrix, matrix + 12, matrix + 6);
+    ob_native_pump();
+    row = (SHORT_VECTOR){r_s16(matrix + 6), r_s16(matrix + 8), r_s16(matrix + 10)};
+    normalize_polar_q14(row, &row);
+    w_u16(matrix + 6, (uint16)row.x);
+    w_u16(matrix + 8, (uint16)row.y);
+    w_u16(matrix + 10, (uint16)row.z);
+    uint32 result = ob_main_800305CC(matrix + 6, matrix, matrix + 12);
+    ob_native_pump();
     return result;
 }
 
 uint32 ob_main_8002F3D8(uint32 matrix)
 {
     FUNCTION_MARKER(0x8002F3D8, "SLES_008.65");
-    ob_main_8002F420(matrix);
+    orthonormalize_matrix(matrix);
     uint32 flags = r_u32(matrix + 48) & 0xFFFFFFE3;
     w_u32(matrix + 48, flags);
     return flags;
@@ -500,12 +447,6 @@ uint32 ob_main_80034500(uint32 object)
     return (uint32)sub_80034430(object + 24);
 }
 
-uint32 ob_movie_8008DF84(uint32 output, uint32 size)
-{
-    FUNCTION_MARKER(0x8008DF84, "MOVIE.BIN");
-    return ob_movie_8008E1F4(output, size);
-}
-
 uint32 ob_game_8009F6A4(uint32 object)
 {
     FUNCTION_MARKER(0x8009F6A4, "GAME.BIN");
@@ -515,82 +456,6 @@ uint32 ob_game_8009F6A4(uint32 object)
     uint32 result = ob_release_pool_cell(handle);
     ob_draft_scratch_release(handle);
     return result;
-}
-
-uint32 ob_main_8002F420(uint32 matrix)
-{
-    FUNCTION_MARKER(0x8002F420, "SLES_008.65");
-    uint32 vector = ob_draft_scratch_acquire(8);
-    w_u16(vector, r_u16(matrix));
-    w_u16(vector + 2, r_u16(matrix + 2));
-    w_u16(vector + 4, r_u16(matrix + 4));
-    sub_8003042C(vector, matrix);
-    ob_draft_unresolved_call(0x800305CC, 3, matrix, matrix + 12, matrix + 6);
-    w_u16(vector, r_u16(matrix + 6));
-    w_u16(vector + 2, r_u16(matrix + 8));
-    w_u16(vector + 4, r_u16(matrix + 10));
-    sub_8003042C(vector, matrix + 6);
-    uint32 result = ob_draft_unresolved_call(0x800305CC, 3, matrix + 6, matrix, matrix + 12);
-    ob_draft_scratch_release(vector);
-    return result;
-}
-
-uint32 ob_main_8001E074(void)
-{
-    FUNCTION_MARKER(0x8001E074, "SLES_008.65");
-    uint32 result = r_u8(0x8006C00C);
-    if (result)
-    {
-        ob_draft_unresolved_call(0x8006272C, 2, 0, 0xFFFFFF);
-        for (uint32 index = 0; index < 24; ++index)
-        {
-            uint32 offset = index * 28;
-            w_u32(0x800782A0 + offset, 0);
-            w_u32(0x800782A4 + offset, 0);
-            w_u32(0x80078544 + offset, 0);
-            w_u8(0x80078554 + offset, 0xFF);
-            w_u8(0x80078555 + offset, 0xFF);
-        }
-        w_u8(0x8006C011, 0);
-        result = 0;
-    }
-    return result;
-}
-
-uint32 ob_movie_8008E1F4(uint32 output, uint32 size)
-{
-    FUNCTION_MARKER(0x8008E1F4, "MOVIE.BIN");
-    ob_movie_8008E31C();
-    uint32 control = r_u32(0x8008E9DC);
-    w_u32(control, r_u32(control) | 0x88);
-    w_u32(r_u32(0x8008E9B8), 0);
-    w_u32(r_u32(0x8008E9B0), output);
-    w_u32(r_u32(0x8008E9B4), ((size >> 5) << 16) | 0x20);
-    uint32 channel = r_u32(0x8008E9B8);
-    /* TODO Confirm MDEC DMA register support before this path is used */
-    w_u32(channel, 0x1000200);
-    return channel;
-}
-
-uint32 ob_movie_8008E31C(void)
-{
-    FUNCTION_MARKER(0x8008E31C, "MOVIE.BIN");
-    if (r_u32(r_u32(0x8008E9B8)) & 0x1000000)
-    {
-        uint32 remaining = 0x100000;
-        for (;;)
-        {
-            --remaining;
-            if (remaining == UINT32_MAX)
-            {
-                ob_draft_unresolved_call(0x8008E3CC, 1, 0x8008D058);
-                return UINT32_MAX;
-            }
-            if (!(r_u32(r_u32(0x8008E9B8)) & 0x1000000))
-                return 0;
-        }
-    }
-    return 0;
 }
 
 uint32 ob_game_8009F728(uint32 object)
@@ -608,36 +473,6 @@ uint32 ob_game_8009F728(uint32 object)
     w_u32(object + 52, 0);
     w_u32(object + 56, 0);
     return ob_unlink_object_record(object);
-}
-
-uint32 ob_main_8001D3C0(uint32 mode)
-{
-    FUNCTION_MARKER(0x8001D3C0, "SLES_008.65");
-    w_u8(0x800899C9, mode);
-    if (mode & 3)
-        return ob_draft_unresolved_call(0x8001D404, 0);
-    return ob_draft_unresolved_call(0x8001D4E4, 1, mode);
-}
-
-uint32 ob_main_8002FA40(uint32 matrix, uint32 angles)
-{
-    FUNCTION_MARKER(0x8002FA40, "SLES_008.65");
-    uint32 first = ob_batch2_load_unaligned(angles);
-    uint32 last = r_u16(angles + 4);
-    ob_batch2_store_unaligned(matrix + 70, first);
-    w_u16(matrix + 74, last);
-    uint32 flags = (r_u32(matrix + 48) & 0xFFFFFFE0) | 1;
-    w_u32(matrix + 48, flags);
-    return flags;
-}
-
-uint32 ob_main_80046064(void)
-{
-    FUNCTION_MARKER(0x80046064, "SLES_008.65");
-    w_u32(0x8007755C, 0);
-    sub_80026758(0x80077140);
-    sub_80026758(0x80077148);
-    return sub_80026758(0x80077144);
 }
 
 uint32 ob_main_8004659C(uint32 object, uint32 time)
@@ -716,15 +551,17 @@ uint32 ob_game_800AB0C4(uint32 object, uint32 unused, uint32 time)
     w_u8(r_u32(object + 116) + 116, 1);
     w_u32(r_u32(object + 124), 0);
     ob_set_object_time(r_u32(object + 44), time);
-    return sub_80045A44(r_u32(object + 44), 0x8006C160);
+    return set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){0});
 }
 
 uint32 ob_game_800B36D0(uint32 object, uint32 unused, uint32 time)
 {
     FUNCTION_MARKER(0x800B36D0, "GAME.BIN");
     ob_set_object_time(r_u32(object + 44), time);
-    sub_80045A44(r_u32(object + 44), 0x8006C160);
-    return ob_draft_unresolved_call(0x8001A690, 2, object, time);
+    set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){0});
+    uint32 state = player_defeated(object, time);
+    ob_native_pump();
+    return state;
 }
 
 uint32 ob_game_800BB848(uint32 object, uint32 reference)
@@ -732,7 +569,7 @@ uint32 ob_game_800BB848(uint32 object, uint32 reference)
     FUNCTION_MARKER(0x800BB848, "GAME.BIN");
     ob_game_800A0D38(object);
     if ((r_u32(reference + 28) & 0x20) && r_u32(reference + 24) == 32)
-        w_u32(0x8006C154, 1);
+        round_state.level_complete = 1;
     return (uint32)sub_80047FF0(reference);
 }
 
@@ -751,23 +588,11 @@ uint32 ob_game_800B31B4(uint32 object, uint32 target, uint32 time)
     return result;
 }
 
-uint32 ob_main_8001C33C(uint32 back, uint32 red, uint32 green, uint32 blue)
-{
-    FUNCTION_MARKER(0x8001C33C, "SLES_008.65");
-    uint32 offset = ((uint32)(sint32)r_s16(0x80077084) - back) * 36;
-    w_u8(0x80083EE0 + offset, red);
-    offset = ((uint32)(sint32)r_s16(0x80077084) - back) * 36;
-    w_u8(0x80083EE1 + offset, green);
-    offset = ((uint32)(sint32)r_s16(0x80077084) - back) * 36;
-    w_u8(0x80083EE2 + offset, blue);
-    return offset;
-}
-
 uint32 ob_game_800A1AF8(uint32 object, uint32 time)
 {
     FUNCTION_MARKER(0x800A1AF8, "GAME.BIN");
     ob_set_object_time(r_u32(object + 44), time);
-    sub_80045A44(r_u32(object + 44), 0x800C61B4);
+    set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){.y = (uint32)-1000});
     w_u32(object + 100, 0x800A1B60);
     w_u32(object + 96, 0);
     w_u32(object + 92, time + 2000);
@@ -788,7 +613,7 @@ uint32 ob_game_800A296C(void)
 
 static uint32 ob_batch2_create_object(uint32 size, uint32 constructor, uint32 owner, uint32 state, uint32 time)
 {
-    sint32 available = r_s32(0x8007755C);
+    sint32 available = (sint32)collision_slots.available;
     uint32 handle = ob_draft_scratch_acquire(4);
     w_u32(handle, 0);
     if (available > 0)
@@ -860,7 +685,7 @@ uint32 ob_game_800A4E4C(uint32 group)
         uint32 entry = r_u32(0x80077194) + offset;
         if (r_u16(entry + 22) == group)
         {
-            uint32 mode = r_u8(0x8006C22C);
+            uint32 mode = game_options.difficulty;
             if ((mode != 0 || (r_u8(entry + 24) & 1)) &&
                 (mode != 1 || (r_u8(entry + 24) & 2)) &&
                 (mode != 2 || (r_u8(entry + 24) & 4)) &&
@@ -874,32 +699,35 @@ uint32 ob_game_800A4E4C(uint32 group)
                     entry = r_u32(0x80077194) + offset;
                     if (r_u32(entry + 12) - 169 >= 2)
                     {
-                        uint32 slot = (uint32)(sint32)(sint16)ob_game_800A50BC(entry) * 104;
-                        entry = r_u32(0x80077194) + offset;
-                        uint32 table = r_u32(0x8007719C);
-                        uint32 head = r_u32(table + r_u16(entry + 22) * 4);
-                        uint32 node = 0x800CBA00 + slot;
-                        if (!head)
+                        uint32 slot = actor_spawn(entry);
+                        if (slot < ACTOR_SLOT_COUNT)
                         {
-                            w_u32(node + 72, node);
-                            w_u32(table + r_u16(entry + 22) * 4, node);
-                        }
-                        else
-                        {
-                            uint32 tail = head;
-                            if (r_u32(tail + 72) != head)
-                            {
-                                do
-                                {
-                                    tail = r_u32(tail + 72);
-                                } while (r_u32(tail + 72) != head);
-                            }
-                            w_u32(tail + 72, node);
                             entry = r_u32(0x80077194) + offset;
-                            table = r_u32(0x8007719C);
-                            w_u32(node + 72, r_u32(table + r_u16(entry + 22) * 4));
+                            uint32 table = r_u32(0x8007719C);
+                            uint32 head = r_u32(table + r_u16(entry + 22) * 4);
+                            uint32 node = 0x800CBA00 + slot * 104u;
+                            if (!head)
+                            {
+                                w_u32(node + 72, node);
+                                w_u32(table + r_u16(entry + 22) * 4, node);
+                            }
+                            else
+                            {
+                                uint32 tail = head;
+                                if (r_u32(tail + 72) != head)
+                                {
+                                    do
+                                    {
+                                        tail = r_u32(tail + 72);
+                                    } while (r_u32(tail + 72) != head);
+                                }
+                                w_u32(tail + 72, node);
+                                entry = r_u32(0x80077194) + offset;
+                                table = r_u32(0x8007719C);
+                                w_u32(node + 72, r_u32(table + r_u16(entry + 22) * 4));
+                            }
+                            w_u16(node + 88, index);
                         }
-                        w_u16(node + 88, index);
                     }
                 }
             }
@@ -914,7 +742,7 @@ uint32 ob_game_800A4E4C(uint32 group)
 uint32 ob_game_800A52C4(uint32 object, uint32 rate, uint32 time)
 {
     FUNCTION_MARKER(0x800A52C4, "GAME.BIN");
-    sint32 protection_mode = r_s8(0x8008AE6A);
+    sint32 protection_mode = round_state.protected_players;
     return ob_game_800a52cc(object, rate, time, protection_mode);
 }
 
@@ -923,8 +751,10 @@ uint32 ob_game_800a52cc(uint32 object, uint32 rate, uint32 time, sint32 protecti
     FUNCTION_MARKER(0x800A52CC, "GAME.BIN");
     if (protection_mode)
         for (uint32 index = 0; index < 5; ++index)
+        {
             if (object == r_u32(0x8006C138 + index * 4))
                 return 0;
+        }
     sint32 damage;
     if (time == UINT32_MAX)
         damage = (sint32)(sint16)rate * 64;
@@ -935,17 +765,17 @@ uint32 ob_game_800a52cc(uint32 object, uint32 rate, uint32 time, sint32 protecti
     }
     if (damage > 0 && time == UINT32_MAX)
     {
-        uint32 slot = (uint32)(sint32)r_s16(object + 326) * 104;
-        if (r_u16(0x800CBA46 + slot))
+        uint32 slot = (uint32)(sint32)r_s16(object + 326);
+        if (actor_slot_at(slot)->health)
             w_u8(r_u32(object + 60) + 55, 1);
     }
-    uint32 slot = (uint32)(sint32)r_s16(object + 326) * 104;
-    uint32 health = r_u16(0x800CBA46 + slot);
+    uint32 slot = (uint32)(sint32)r_s16(object + 326);
+    uint32 health = actor_slot_at(slot)->health;
     if (damage >= (sint32)health)
     {
-        w_u16(0x800CBA46 + slot, 0);
-        slot = (uint32)(sint32)r_s16(object + 326) * 104;
-        if (r_u16(0x800CBA46 + slot))
+        actor_slot_at(slot)->health = 0;
+        slot = (uint32)(sint32)r_s16(object + 326);
+        if (actor_slot_at(slot)->health)
         {
             if (r_u32(object + 292) == 255)
                 return UINT32_MAX;
@@ -959,14 +789,14 @@ uint32 ob_game_800a52cc(uint32 object, uint32 rate, uint32 time, sint32 protecti
     if ((sint32)maximum < (sint32)remaining)
     {
         value = ob_game_800901A8(r_u32(object + 292));
-        slot = (uint32)(sint32)r_s16(object + 326) * 104;
+        slot = (uint32)(sint32)r_s16(object + 326);
     }
     else
     {
-        slot = (uint32)(sint32)r_s16(object + 326) * 104;
-        value = r_u16(0x800CBA46 + slot) - (uint32)damage;
+        slot = (uint32)(sint32)r_s16(object + 326);
+        value = actor_slot_at(slot)->health - (uint32)damage;
     }
-    w_u16(0x800CBA46 + slot, value);
+    actor_slot_at(slot)->health = (uint16)value;
     return 0;
 }
 
@@ -1024,47 +854,45 @@ uint32 ob_game_800BBA70(uint32 position, uint32 first, uint32 second, uint32 tim
     else
         w_u16(map - 6, r_u16(map - 6) + 1);
     sint32 scale = r_s32(map);
-    uint32 origin_x = r_u32(0x80077458);
+    uint32 origin_x = world_grid.origin_x;
     sint32 cell_x = ob_batch2_cell_divide((sint32)(r_u32(position) + origin_x), scale);
-    uint32 origin_z = r_u32(0x80077468);
+    uint32 origin_z = world_grid.origin_z;
     sint32 cell_z = ob_batch2_cell_divide((sint32)(origin_z - r_u32(position + 8)), scale);
     w_u32(position, (uint32)cell_x * (uint32)scale - origin_x);
     w_u32(position + 8, origin_z - (uint32)cell_z * r_u32(map));
-    uint32 locals = ob_draft_scratch_acquire(120);
-    sub_80051400(position, locals);
-    uint32 selector = 0x800739FC + (r_u16(r_u32(locals + 8) + 2) & 3) * 9;
+    uint32 locals = ob_draft_scratch_acquire(40);
+    uint32 before[9], after[9];
+    locate_world_cell(r_u32(position), r_u32(position + 8), locals);
+    const uint8 *order = height_order[r_u16(r_u32(locals + 8) + 2) & 3];
     for (uint32 index = 0; index < 9; ++index)
     {
-        sint32 entry = r_s8(selector);
+        sint32 entry = order[index];
         uint32 surface = r_u32(locals + 8);
         uint32 base = (uint32)((sint32)((uint32)(r_u16(surface + 2) & 0xFFFC) << 16) >> 14);
         uint32 height = (uint32)(sint32)r_s8(r_u32(map + 24) + first * 24 + (uint32)entry + 12) << 6;
-        w_u32(locals + 24 + (uint32)entry * 4, base + height);
-        entry = r_s8(selector++);
+        before[entry] = base + height;
         surface = r_u32(locals + 8);
         base = (uint32)((sint32)((uint32)(r_u16(surface + 2) & 0xFFFC) << 16) >> 14);
         height = (uint32)(sint32)r_s8(r_u32(map + 24) + second * 24 + (uint32)entry + 12) << 6;
-        w_u32(locals + 64 + (uint32)entry * 4, base + height);
+        after[entry] = base + height;
     }
     uint32 changed = 0;
-    selector = 0x800739FC + (r_u16(r_u32(locals + 8) + 2) & 3) * 9;
-    for (uint32 index = 0; index < 9; ++index, ++selector)
+    for (uint32 index = 0; index < 9; ++index)
     {
-        if (r_u32(locals + 24 + index * 4) != r_u32(locals + 64 + index * 4))
+        if (before[index] != after[index])
         {
-            sint32 entry = r_s8(selector);
+            sint32 entry = order[index];
             sint32 column = (sint8)(entry - 3 * (entry / 3));
-            w_u32(locals + 108, 0);
-            w_u32(locals + 104, r_u32(position) + (uint32)(column * 2500) + 1250);
-            entry = r_s8(selector);
+            w_u32(locals + 28, 0);
+            w_u32(locals + 24, r_u32(position) + (uint32)(column * 2500) + 1250);
             sint32 row = (sint8)(entry / 3);
-            w_u32(locals + 112, r_u32(position + 8) - (uint32)(row * 2500) - 1250);
+            w_u32(locals + 32, r_u32(position + 8) - (uint32)(row * 2500) - 1250);
             changed = 1;
-            ob_draft_unresolved_call(0x800BBDF8, 2, locals + 104, time);
+            ob_draft_unresolved_call(0x800BBDF8, 2, locals + 24, time);
         }
     }
     if (changed)
-        sub_80011984(0x800666C4, 128, 15, 15, 256, 0, 0);
+        sound_play_resource(0x800666C4, 128, 15, 15, 256, 0, 0);
     ob_memory_release_reference(0x800665D8);
     ob_draft_scratch_release(locals);
     return 1;
@@ -1077,21 +905,22 @@ uint32 ob_game_800ADD44(uint32 object, uint32 selector, uint32 time)
     selector = (uint32)(sint32)(sint16)selector;
     ob_draft_unresolved_call(0x800ADDA8, 3, object, selector, time);
     ob_draft_unresolved_call(0x800ADE68, 2, object, selector);
-    return sub_80045B74(r_u32(object + 12));
+    return ob_invalidate_object_matrix(r_u32(object + 12));
 }
 
 uint32 ob_main_80024C3C(void)
 {
     FUNCTION_MARKER(0x80024C3C, "SLES_008.65");
-    sub_8001DF58(0);
-    ob_draft_unresolved_call(0x8001FAC8, 0);
-    sub_80017554();
+    music_set_volume(0);
+    music_pause_or_stop();
+    ob_native_pump();
+    release_packet_pages();
     ob_main_8004A2C4();
     ob_main_80024318();
-    sub_80035220();
+    reset_texture_layout();
     ob_draft_unresolved_call(0x80034608, 0);
-    sub_80026418();
-    uint32 result = sub_8002439C();
+    purge_unlocked_blocks();
+    uint32 result = start_configured_sound();
     w_u32(0x800D675C, 0);
     return result;
 }
@@ -1107,7 +936,8 @@ void ob_main_8002DB80(uint32 identifier, uint32 message, uint32 callback, uint32
         ob_draft_unresolved_call(0x8005C504, 1, 0);
         ob_draft_unresolved_call(0x8005B38C, 3, 0x80010B78, r_u32(name), message);
         ob_draft_unresolved_call(0x8005B068, 1, 0xFFFFFFFF);
-        ob_draft_unresolved_call(r_u32(0x80077504), 0);
+        error_frame_swap();
+        ob_native_pump();
     }
 }
 
@@ -1126,18 +956,6 @@ uint32 ob_main_8002D9FC(uint32 size)
     w_u32(0x80077584, upper);
     w_u32(0x80077358, result);
     return result;
-}
-
-uint32 ob_main_8002F594(uint32 matrix, uint32 angles)
-{
-    FUNCTION_MARKER(0x8002F594, "SLES_008.65");
-    ob_main_8002FA40(matrix, angles);
-    ob_draft_unresolved_call(0x8002F5FC, 2, matrix, angles);
-    uint32 flags = r_u32(matrix + 48);
-    w_u16(matrix + 18, 0);
-    flags = (flags & 0xFFFFFFE1) | 2;
-    w_u32(matrix + 48, flags);
-    return flags;
 }
 
 uint32 ob_game_800A0C34(void)
@@ -1159,17 +977,19 @@ uint32 ob_game_800A0C34(void)
             if (index >= count) break;
         } while (1);
     }
-    return ob_game_800A0BE8();
+    return actor_slots_clear();
 }
 
-uint32 ob_game_800AEEE8(uint32 time)
+uint32 actor_activate_last(uint32 time)
 {
     FUNCTION_MARKER(0x800AEEE8, "GAME.BIN");
-    uint32 slot = (uint32)(sint32)r_s16(0x800C9AB4);
+    uint32 slot = (uint32)(sint32)actor_sequence.last_slot;
+    if (slot >= ACTOR_SLOT_COUNT) return 0;
     uint32 offset = slot * 104;
     if (r_u8(0x800CBA5C + offset) != 2)
         ob_game_800AE36C(0x800CBA00 + offset, slot, time);
-    slot = (uint32)(sint32)r_s16(0x800C9AB4);
+    slot = (uint32)(sint32)actor_sequence.last_slot;
+    if (slot >= ACTOR_SLOT_COUNT) return 0;
     return r_u32(0x800CBA50 + slot * 104);
 }
 
@@ -1177,7 +997,7 @@ uint32 ob_game_800BABEC(uint32 record, uint32 delta)
 {
     FUNCTION_MARKER(0x800BABEC, "GAME.BIN");
     uint32 locals = ob_draft_scratch_acquire(24);
-    sub_800514E4(r_u8(record + 12), r_u8(record + 13), locals);
+    ob_locate_spatial_cell(r_u8(record + 12), r_u8(record + 13), locals);
     uint32 surface = r_u32(locals + 8);
     uint32 old = r_u16(surface + 2);
     w_u16(surface + 2, old & 0xFFFC);
@@ -1186,63 +1006,6 @@ uint32 ob_game_800BABEC(uint32 record, uint32 delta)
     w_u16(surface + 2, value);
     uint32 result = ob_draft_unresolved_call(0x8004BD74, 1, locals);
     ob_draft_scratch_release(locals);
-    return result;
-}
-
-static void ob_batch2_copy_player_state(uint32 destination, uint32 source)
-{
-    uint32 end = source + 368;
-    do
-    {
-        uint32 first = r_u32(source);
-        uint32 second = r_u32(source + 4);
-        uint32 third = r_u32(source + 8);
-        uint32 fourth = r_u32(source + 12);
-        w_u32(destination, first);
-        w_u32(destination + 4, second);
-        w_u32(destination + 8, third);
-        w_u32(destination + 12, fourth);
-        source += 16;
-        destination += 16;
-    } while (source != end);
-    uint32 first = r_u32(source);
-    uint32 second = r_u32(source + 4);
-    w_u32(destination, first);
-    w_u32(destination + 4, second);
-}
-
-uint32 ob_main_8001CE4C(uint32 buffer, uint32 index)
-{
-    FUNCTION_MARKER(0x8001CE4C, "SLES_008.65");
-    ob_batch2_copy_player_state(r_u32(0x8006BCC0) + index * 376 + 512, buffer);
-    return 0;
-}
-
-uint32 ob_main_8001CEBC(uint32 buffer, uint32 index)
-{
-    FUNCTION_MARKER(0x8001CEBC, "SLES_008.65");
-    ob_batch2_copy_player_state(buffer, r_u32(0x8006BCC0) + index * 376 + 512);
-    return 0;
-}
-
-uint32 ob_main_8001FB50(void)
-{
-    FUNCTION_MARKER(0x8001FB50, "SLES_008.65");
-    uint32 result = r_u8(0x8006C012);
-    if (result)
-    {
-        result = r_u8(0x80089968);
-        if (result)
-        {
-            result = r_u8(0x80089968);
-            if (result == 1)
-            {
-                while (ob_draft_unresolved_call(0x800562AC, 3, 9, 0, 0) != 1) {}
-                result = 2;
-                w_u8(0x80089968, result);
-            }
-        }
-    }
     return result;
 }
 
@@ -1271,57 +1034,19 @@ uint32 ob_main_800175A8(uint32 text, uint32 y, uint32 style)
     return ob_draft_unresolved_call(0x80017618, 4, text, 192 - (uint32)half, y, style);
 }
 
-uint32 ob_main_800132A0(uint32 port, uint32 filename)
-{
-    FUNCTION_MARKER(0x800132A0, "SLES_008.65");
-    uint32 channel = sub_80013794(port);
-    uint32 path = ob_draft_scratch_acquire(64);
-    ob_draft_unresolved_call(0x80064028, 4, path, 0x80010048, channel, filename);
-    uint32 descriptor = ob_draft_unresolved_call(0x80055904, 2, path, 2);
-    ob_draft_unresolved_call(0x80055934, 1, descriptor);
-    ob_draft_scratch_release(path);
-    return descriptor != 0xFFFFFFFF;
-}
-
-static uint32 ob_batch2_play_end_movie(uint32 filename, uint32 frames)
-{
-    sub_800170F8(2);
-    sub_8002439C();
-    sub_8001F874();
-    ob_draft_unresolved_call(0x8008DD9C, 1, 0);
-    ob_draft_unresolved_call(0x8008D0D8, 5, filename, frames, 1, 1, 1);
-    sub_80024320();
-    sub_8001F874();
-    sub_80017178();
-    return sub_80026418();
-}
-
-uint32 ob_main_80023D40(void)
-{
-    FUNCTION_MARKER(0x80023D40, "SLES_008.65");
-    return ob_batch2_play_end_movie(0x80010914, 154);
-}
-
-uint32 ob_main_80023DB8(void)
-{
-    FUNCTION_MARKER(0x80023DB8, "SLES_008.65");
-    return ob_batch2_play_end_movie(0x80010924, 1899);
-}
-
-
 uint32 ob_main_80024CA4(void)
 {
     FUNCTION_MARKER(0x80024CA4, "SLES_008.65");
     ob_main_8004F06C();
-    ob_main_80046064();
-    if (r_u8(0x8006C230))
+    release_collision_slots();
+    if (game_session.player_count)
     {
         uint32 table = 0x8006C138;
         uint32 index = 0;
         do
         {
             w_u32(table, 0);
-            uint32 count = r_u8(0x8006C230);
+            uint32 count = game_session.player_count;
             ++index;
             table += 4;
             if (index >= count) break;
@@ -1381,71 +1106,9 @@ uint32 ob_game_800AAC34(uint32 object, uint32 time)
     ob_game_800A1BD4(object, 8);
     w_u32(object + 288, 3);
     sub_80045F20(object + 64);
-    sub_80045A7C(r_u32(object + 44), time);
-    sub_80045A44(r_u32(object + 44), 0x8006C160);
+    ob_set_object_time(r_u32(object + 44), time);
+    set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){0});
     return ob_draft_unresolved_call(0x800A2C8C, 1, object);
-}
-
-uint32 ob_movie_8008E284(void)
-{
-    FUNCTION_MARKER(0x8008E284, "MOVIE.BIN");
-    if (r_u32(r_u32(0x8008E9D8)) & 0x20000000)
-    {
-        uint32 remaining = 0x100000;
-        for (;;)
-        {
-            --remaining;
-            if (remaining == 0xFFFFFFFF)
-            {
-                ob_draft_unresolved_call(0x8008E3CC, 1, 0x8008D048);
-                return 0xFFFFFFFF;
-            }
-            if (!(r_u32(r_u32(0x8008E9D8)) & 0x20000000)) return 0;
-        }
-    }
-    return 0;
-}
-
-uint32 ob_movie_8008E160(uint32 input, uint32 size)
-{
-    FUNCTION_MARKER(0x8008E160, "MOVIE.BIN");
-    ob_movie_8008E284();
-    uint32 control = r_u32(0x8008E9DC);
-    w_u32(control, r_u32(control) | 0x88);
-    w_u32(r_u32(0x8008E9A4), input + 4);
-    w_u32(r_u32(0x8008E9A8), ((size >> 5) << 16) | 0x20);
-    uint32 data = r_u32(0x8008E9D4);
-    w_u32(data, r_u32(input));
-    uint32 channel = r_u32(0x8008E9AC);
-    /* TODO Confirm MDEC DMA register support before this path is used */
-    w_u32(channel, 0x1000201);
-    return channel;
-}
-
-uint32 ob_movie_8008DF08(uint32 input, uint32 flags)
-{
-    FUNCTION_MARKER(0x8008DF08, "MOVIE.BIN");
-    uint32 value = r_u32(input);
-    value = (flags & 1) ? value & 0xF7FFFFFF : value | 0x8000000;
-    w_u32(input, value);
-    value = r_u32(input);
-    value = (flags & 2) ? value | 0x2000000 : value & 0xFDFFFFFF;
-    w_u32(input, value);
-    return ob_movie_8008E160(input, r_u16(input));
-}
-
-uint32 ob_main_8001FAC8(void)
-{
-    FUNCTION_MARKER(0x8001FAC8, "SLES_008.65");
-    uint32 result = r_u8(0x8006C012);
-    if (result)
-    {
-        uint32 command = r_u8(0x80089968) == 1 ? 9 : 8;
-        while (ob_draft_unresolved_call(0x800562AC, 3, command, 0, 0) != 1) {}
-        result = 2;
-        w_u8(0x80089968, result);
-    }
-    return result;
 }
 
 uint32 ob_game_800A7AA8(uint32 object, uint32 enabled, uint32 time)
@@ -1482,10 +1145,10 @@ uint32 ob_game_800A2284(uint32 object, uint32 player, uint32 identifier, uint32 
     FUNCTION_MARKER(0x800A2284, "GAME.BIN");
     uint32 part = sub_800437C4(r_u32(r_u32(object + 44) + 12), identifier);
     uint32 target = r_u32(r_u32(0x800D5C98 + player * 4) + 44);
-    sub_80045A7C(part, time);
-    sub_80045B74(part);
-    uint32 transform = sub_80045464(part, time);
-    return sub_800458B4(target, transform, time);
+    ob_set_object_time(part, time);
+    ob_invalidate_object_matrix(part);
+    SCENE_POSITION position = node_world_position(part, time);
+    return set_node_position(target, position, time);
 }
 
 uint32 ob_game_800A08A0(uint32 object, uint32 time)
@@ -1570,7 +1233,7 @@ uint32 ob_main_800341A4(uint32 descriptor)
     w_u8(first + 10, 0);
     uint32 second = r_u32(handle);
     w_u16(first + 8, length);
-    uint32 base = r_u32(0x800882BC);
+    uint32 base = simulation_ms;
     length = r_u16(second + 8);
     w_u32(second + 16, base + length);
     length = r_u16(descriptor + 4);
@@ -1578,7 +1241,7 @@ uint32 ob_main_800341A4(uint32 descriptor)
     uint32 result = r_u32(handle);
     w_u16(second + 32, length);
     length = r_u16(result + 32);
-    base = r_u32(0x800882BC);
+    base = simulation_ms;
     w_u32(0x8007742C, result);
     w_u32(0x80077464, result + 24);
     w_u32(result + 40, base + length);
@@ -1624,7 +1287,7 @@ uint32 ob_main_80015CAC(uint32 x, uint32 y, uint32 tile)
     uint32 v = (uint32)row << 4;
     x = (uint32)(sint32)(sint16)x;
     y = (uint32)(sint32)(sint16)y;
-    uint32 size = r_u32(0x8006C174) * 15;
+    uint32 size = HUD_SCALE * 15;
     return sub_80020FD4(0x80076A70, u, v, 15, 15, x, y, size, size, 0);
 }
 
@@ -1651,16 +1314,16 @@ uint32 ob_main_80024B98(void)
 {
     FUNCTION_MARKER(0x80024B98, "SLES_008.65");
     sub_8004B70C();
-    ob_draft_unresolved_call(0x800BB494, 1, r_u32(0x800882BC));
+    ob_draft_unresolved_call(0x800BB494, 1, simulation_ms);
     ob_main_800121A4();
-    if (r_u8(0x8006C230))
+    if (game_session.player_count)
     {
         uint32 table = 0x8006C138;
         uint32 index = 0;
         do
         {
             w_u32(table, 0);
-            uint32 count = r_u8(0x8006C230);
+            uint32 count = game_session.player_count;
             ++index;
             table += 4;
             if (index >= count) break;
@@ -1678,14 +1341,14 @@ uint32 ob_game_80092098(uint32 object, uint32 time)
 {
     FUNCTION_MARKER(0x80092098, "GAME.BIN");
     uint32 slot = (uint32)(sint32)r_s16(object + 326);
-    w_u16(0x800CBA46 + slot * 104, 0);
+    actor_slot_at(slot)->health = 0;
     uint32 result = r_u32(object + 288);
     if (result != 1)
     {
         sub_8004651C(r_u32(object + 52));
         w_u32(object + 52, 0);
         w_u32(object + 288, 1);
-        result = ob_main_80011A24(0x800666C0, 128, 256, r_u32(object + 44), time, 0);
+        result = sound_play_at_node(0x800666C0, 128, 256, r_u32(object + 44), time, 0);
     }
     return result;
 }
@@ -1697,8 +1360,8 @@ uint32 ob_game_800AFE94(uint32 object, uint32 time)
     if (result == 3) return result;
     uint32 node = r_u32(object + 44);
     w_u32(object + 288, 3);
-    sub_80045A7C(node, time);
-    sub_80045A44(r_u32(object + 44), 0x800C61B4);
+    ob_set_object_time(node, time);
+    set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){.y = (uint32)-1000});
     sub_80046544(r_u32(object + 52));
     if (r_u32(object + 64)) sub_80045F20(object + 64);
     w_u32(object + 100, 0x800AFF34);
@@ -1765,11 +1428,12 @@ uint32 ob_game_800A7CEC(uint32 object, uint32 record)
     FUNCTION_MARKER(0x800A7CEC, "GAME.BIN");
     uint32 kind = r_u32(record + 24);
     uint32 volume = kind == 32 ? 256 : 206;
-    ob_draft_unresolved_call(0x80011D80, 2, (uint32)(sint32)r_s16(object + 306), volume);
+    sound_adjust_pitch((uint32)(sint32)r_s16(object + 306), volume);
+    ob_native_pump();
     uint32 child = r_u32(record + 52);
     if (r_u32(child + 128))
     {
-        sub_80011984(0x80066438, 255, 15, 30, 256, 0, 0);
+        sound_play_resource(0x80066438, 255, 15, 30, 256, 0, 0);
         ob_draft_unresolved_call(0x8009A704, 1, child);
     }
     return (uint32)sub_80047FF0(record);
@@ -1778,19 +1442,15 @@ uint32 ob_game_800A7CEC(uint32 object, uint32 record)
 uint32 ob_game_800A8A40(uint32 first, uint32 second, uint32 time)
 {
     FUNCTION_MARKER(0x800A8A40, "GAME.BIN");
-    uint32 locals = ob_draft_scratch_acquire(40);
-    ob_draft_unresolved_call(0x80045378, 3, r_u32(first + 44), time, locals);
-    ob_draft_unresolved_call(0x80045378, 3, r_u32(second + 44), time, locals + 16);
-    uint32 second_z = r_u32(locals + 24);
-    uint32 first_z = r_u32(locals + 8);
-    uint32 second_x = r_u32(locals + 16);
-    uint32 first_x = r_u32(locals);
-    ob_draft_unresolved_call(0x80028280, 4, second_z - first_z, second_x - first_x, locals + 32, locals + 36);
+    SCENE_POSITION from = node_world_position(r_u32(first + 44), time);
+    ob_native_pump();
+    SCENE_POSITION to = node_world_position(r_u32(second + 44), time);
+    ob_native_pump();
+    POLAR_VECTOR polar = vector_polar(to.z - from.z, to.x - from.x);
+    ob_native_pump();
     uint32 heading = r_u16(first + 296);
-    uint32 target = r_u16(locals + 32);
+    uint32 target = polar.angle;
     uint32 result = heading - target;
-    w_u16(locals + 32, result);
-    ob_draft_scratch_release(locals);
     return (uint32)(sint32)(sint16)result;
 }
 
@@ -1812,17 +1472,6 @@ uint32 ob_main_8002755C(uint32 header, uint32 size)
     return result;
 }
 
-uint32 ob_main_800541A8(uint32 port)
-{
-    FUNCTION_MARKER(0x800541A8, "SLES_008.65");
-    uint32 address = port ? 0x8008CE90 : 0x8008CB28;
-    uint32 disconnected = r_u8(address);
-    uint32 status = r_u8(address + 1);
-    if (!disconnected) return (status >> 4) == 8;
-    if ((status >> 4) != 8) return 0;
-    w_u8(address + 1, status & 15);
-    return 1;
-}
 
 uint32 ob_game_800A9680(uint32 object, uint32 time)
 {
@@ -1871,15 +1520,15 @@ uint32 ob_game_80094CC0(uint32 object, uint32 time)
 {
     FUNCTION_MARKER(0x80094CC0, "GAME.BIN");
     sub_80046544(r_u32(object + 52));
-    sub_80045A7C(r_u32(object + 44), time);
-    sub_80045A44(r_u32(object + 44), 0x800C4D94);
+    ob_set_object_time(r_u32(object + 44), time);
+    set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){.y = (uint32)-500});
     w_u32(object + 100, 0x80094D6C);
     w_u32(object + 96, 0);
     w_u32(object + 92, time + 2000);
     ob_draft_unresolved_call(0x80045EF4, 1, object + 64);
     uint32 position = sub_80045464(r_u32(object + 44), time);
     w_u32(position + 4, 0xFFFFFFFF);
-    sub_80045B74(r_u32(object + 44));
+    ob_invalidate_object_matrix(r_u32(object + 44));
     return ob_draft_unresolved_call(0x800B83FC, 4, r_u32(object + 44), 10, 200, time);
 }
 
@@ -1887,11 +1536,11 @@ uint32 ob_game_800AAB84(uint32 object, uint32 record, uint32 time)
 {
     FUNCTION_MARKER(0x800AAB84, "GAME.BIN");
     sub_80046544(r_u32(object + 52));
-    sub_80045A7C(r_u32(object + 44), time);
-    sub_80045A44(r_u32(object + 44), 0x800C61B4);
+    ob_set_object_time(r_u32(object + 44), time);
+    set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){.y = (uint32)-1000});
     ob_main_80044080(r_u32(object + 48), 0x800698CC);
     w_u8(r_u32(object + 60) + 54, 1);
-    ob_main_80011A24(0x800698D0, 255, 256, r_u32(object + 44), time, 0);
+    sound_play_at_node(0x800698D0, 255, 256, r_u32(object + 44), time, 0);
     return (uint32)sub_80047FF0(record);
 }
 
@@ -1908,7 +1557,7 @@ uint32 ob_game_800A2C8C(uint32 object)
         ob_game_8009B0F0(0x800CBA00 + slot * 104);
         slot = (uint32)(sint32)r_s16(object + 326);
     }
-    w_u32(0x800C835C, 0);
+    level_hud.health = 0;
     uint32 result = slot * 104;
     w_u16(0x800CBA36 + result, 0);
     return result;

@@ -1,3 +1,11 @@
+#include "sound.h"
+#include "actor_slots.h"
+#include "game_camera.h"
+#include "native_runtime.h"
+#include "game_random.h"
+#include "results.h"
+#include "session.h"
+#include "fixed_angles.h"
 #include "psx.h"
 #include "draft_signatures.h"
 #include "game_signatures.h"
@@ -112,7 +120,7 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
   v7 = 0;
   v8 = r_u32((uint32)(((uint32)(object) + (uint32)(112))));
   v9 = 0;
-  if ((r_u8(0x8006C230) == 1))
+  if ((game_session.player_count == 1))
     ob_draft_unresolved_call(0x800a3134u, 2u, object, time);
   result = r_u32((uint32)(((uint32)(object) + (uint32)(28))));
   v105 = r_u32((uint32)(((uint32)(object) + (uint32)(108))));
@@ -120,13 +128,17 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
   v103 = r_u32((uint32)(v8));
   if ((time != (uint32)result))
   {
-    if (!(sint16)r_u16((0x800cba46u + ((sint32)((uint32)(52) * (uint32)((sint16)r_u16((uint32)(((uint32)(object) + (uint32)(326))))))) * 2u)))
+    if (!actor_slot_at((uint32)r_s16(object + 326u))->health)
     {
       v12 = r_u32((uint32)(((uint32)(object) + (uint32)(288))));
       if ((((v12 != 3) && (v12 != 22)) && (v12 != 20)))
       {
-        w_u16((uint32)((sint32)((uint32)(v105) + (uint32)(28))), ob_draft_unresolved_call(0x8001afc8u, 0u));
-        w_u16((uint32)((sint32)((uint32)(v105) + (uint32)(30))), ((uint32)((ob_draft_unresolved_call(0x8001afc8u, 0u) & 0x1FFF)) + (uint32)(4096)));
+        uint32 angle_roll = scene_random15();
+        ob_native_pump();
+        w_u16((uint32)((sint32)((uint32)(v105) + (uint32)(28))), angle_roll);
+        uint32 speed_roll = scene_random15();
+        ob_native_pump();
+        w_u16((uint32)((sint32)((uint32)(v105) + (uint32)(30))), ((uint32)((speed_roll & 0x1FFF)) + (uint32)(4096)));
         ob_draft_unresolved_call(0x800b3210u, 2u, object, time);
       }
     }
@@ -142,13 +154,15 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
         w_u32((uint32)(((uint32)(object) + (uint32)(316))), v21);
         if (((sint32)(v21) < (sint32)(0)))
         {
-          sub_80011984((sint32)(0u - (uint32)(2147061468)), 32, 15, 15, 256, 0, 0);
+          sound_play_resource((sint32)(0u - (uint32)(2147061468)), 32, 15, 15, 256, 0, 0);
           w_u32((uint32)(((uint32)(object) + (uint32)(316))), ((uint32)(r_u32((uint32)(((uint32)(object) + (uint32)(316))))) + (uint32)(2500)));
         }
       }
       else
       {
-        w_u16((uint32)(((uint32)(object) + (uint32)(306))), ob_draft_unresolved_call(0x80011a24u, 6u, (sint32)(0u - (uint32)(2147061464)), v20, 256, r_u32((uint32)(((uint32)(object) + (uint32)(44)))), time, 1));
+        uint32 spatial_voice = sound_play_at_node(0x80067128u, v20, 256, r_u32(object + 44u), time, 1);
+        ob_native_pump();
+        w_u16(object + 306u, spatial_voice);
         w_u32((uint32)((sint32)((uint32)(v105) + (uint32)(100))), (sint32)(0u - (uint32)(2147061464)));
       }
     }
@@ -157,7 +171,8 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
       v14 = r_u32((uint32)(((uint32)(object) + (uint32)(128))));
       if (v14)
       {
-        ob_draft_unresolved_call(0x80011e20u, 4u, v13, r_u32((uint32)(((uint32)(object) + (uint32)(44)))), (uint8)(((sint32)((sint32)(((uint32)(((uint32)(r_u32((uint32)(v14))) - (uint32)(time))) << (uint32)(7)))) / (sint32)(32000))), time);
+        sound_update_at_node(v13, r_u32(object + 44u), (uint8)((sint32)((r_u32(v14) - time) << 7) / 32000), time);
+        ob_native_pump();
         goto LABEL_22;
       }
       v15 = 128;
@@ -169,7 +184,8 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
         if (v17)
         {
           /* TODO Recover original conditional ownership mask carrier for 1195C */
-          ob_draft_unresolved_call(0x8001195cu, 1u, v13);
+          sound_stop_voice(v13);
+          ob_native_pump();
           w_u16((uint32)(((uint32)(object) + (uint32)(306))), (sint32)(0u - (uint32)(1)));
           goto LABEL_22;
         }
@@ -179,24 +195,25 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
       {
         v18 = r_u32((uint32)(((uint32)(object) + (uint32)(44))));
       }
-      ob_draft_unresolved_call(0x80011e20u, 4u, v13, v18, v15, time);
+      sound_update_at_node(v13, v18, v15, time);
+      ob_native_pump();
     }
     LABEL_22:
     w_u32(0x800c8340u, input_word);
 
     v22 = input_word;
     if ((object == r_u32(0x800d5c8cu)))
-      ob_game_80093E08(time);
+      update_game_camera(time);
     sub_800454BC(r_u32((uint32)(((uint32)(object) + (uint32)(44)))));
     v23 = r_u32((uint32)(((uint32)(object) + (uint32)(108))));
-    v24 = sub_8002B868(((uint32)(((uint32)(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(52))))) * (uint32)(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(52))))))) + (uint32)(((uint32)(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(60))))) * (uint32)(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(60)))))))));
+    v24 = refined_sqrt(((uint32)(((uint32)(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(52))))) * (uint32)(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(52))))))) + (uint32)(((uint32)(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(60))))) * (uint32)(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(60)))))))));
     v25 = r_u32((uint32)(((uint32)(object) + (uint32)(124))));
     v17 = ((sint32)time < r_s32((uint32)((sint32)((uint32)(v25) + (uint32)(8)))));
     v104 = v24;
     if (v17)
     {
       LABEL_94:
-      v53 = sub_80027F98(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(60)))), r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(52)))));
+      v53 = angle_atan2(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(60)))), r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(52)))));
 
       v54 = r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(180))));
       v55 = v53;
@@ -371,7 +388,8 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
             }
             else
             {
-              ob_draft_unresolved_call(0x8001195cu, 2u, (sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104)))), (uint32)v94);
+              sound_stop_voice_masked((sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104)))), (uint32)v94);
+              ob_native_pump();
               w_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104))), (sint32)(0u - (uint32)(1)));
             }
             w_u32((uint32)((sint32)((uint32)(v23) + (uint32)(160))), 0);
@@ -396,7 +414,7 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
         }
         if ((r_s32((uint32)(((uint32)(r_s32((uint32)(((uint32)(object) + (uint32)(128))))) + (uint32)(8)))) < (sint32)time))
         {
-          if (r_u8(0x8008AE6A))
+          if (round_state.protected_players)
           {
             LABEL_240:
             v98 = object;
@@ -438,9 +456,10 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
           ob_draft_unresolved_call(0x800a6c34u, 3u, object, 17, time);
           w_u32((uint32)(((uint32)(r_u32((uint32)(((uint32)(object) + (uint32)(128))))) + (uint32)(8))), ((uint32)(time) + (uint32)(5000)));
           ob_draft_unresolved_call(0x800a52c4u, 3u, object, 15, (sint32)(0u - (uint32)(1)));
-          ob_draft_unresolved_call(0x80011a24u, 6u, (sint32)(0u - (uint32)(2147065668)), 128, 256, r_u32((uint32)(((uint32)(object) + (uint32)(44)))), time, 0);
+          sound_play_at_node(0x800660BCu, 128, 256, r_u32(object + 44u), time, 0);
+          ob_native_pump();
         }
-        if (!r_u8(0x8008AE6A))
+        if (!round_state.protected_players)
         {
           if (ob_draft_unresolved_call(0x800a52c4u, 3u, object, 150, time))
           {
@@ -555,9 +574,15 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
                   if (!(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(160))))))
                   {
                     if (((sint32)((sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104))))) >= (sint32)(0)))
-                      ob_draft_unresolved_call(0x8001195cu, 2u, (sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104)))), secondary_sound_animation);
-                    w_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104))), ob_draft_unresolved_call(0x80011a24u, 6u, (sint32)(0u - (uint32)(2147061164)), 255, 256, r_u32((uint32)(((uint32)(object) + (uint32)(44)))), time, 1));
-                    ob_draft_unresolved_call(0x80011a24u, 6u, (sint32)(0u - (uint32)(2147061160)), 128, 256, r_u32((uint32)(((uint32)(object) + (uint32)(44)))), time, 0);
+                    {
+                      sound_stop_voice_masked((sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104)))), secondary_sound_animation);
+                      ob_native_pump();
+                    }
+                    uint32 spatial_voice = sound_play_at_node(0x80067254u, 255, 256, r_u32(object + 44u), time, 1);
+                    ob_native_pump();
+                    w_u16((uint32)v23 + 104u, spatial_voice);
+                    sound_play_at_node(0x80067258u, 128, 256, r_u32(object + 44u), time, 0);
+                    ob_native_pump();
                   }
                   w_u32((uint32)((sint32)((uint32)(v23) + (uint32)(160))), 1);
                   v6 = 1;
@@ -575,8 +600,13 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
                   if (!(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(160))))))
                   {
                     if (((sint32)((sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104))))) >= (sint32)(0)))
-                      ob_draft_unresolved_call(0x8001195cu, 2u, (sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104)))), secondary_sound_animation);
-                    w_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104))), ob_draft_unresolved_call(0x80011a24u, 6u, (sint32)(0u - (uint32)(2147061156)), 255, 256, r_u32((uint32)(((uint32)(object) + (uint32)(44)))), time, 1));
+                    {
+                      sound_stop_voice_masked((sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104)))), secondary_sound_animation);
+                      ob_native_pump();
+                    }
+                    uint32 spatial_voice = sound_play_at_node(0x8006725Cu, 255, 256, r_u32(object + 44u), time, 1);
+                    ob_native_pump();
+                    w_u16((uint32)v23 + 104u, spatial_voice);
                     w_u32((uint32)((sint32)((uint32)(v23) + (uint32)(160))), 1);
                   }
                   w_u8((uint32)(((uint32)(r_u32((uint32)(((uint32)(object) + (uint32)(120))))) + (uint32)(113))), 1);
@@ -683,9 +713,15 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
               if (!(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(160))))))
             {
               if (((sint32)((sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104))))) >= (sint32)(0)))
-                ob_draft_unresolved_call(0x8001195cu, 2u, (sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104)))), (uint32)v75);
-              w_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104))), ob_draft_unresolved_call(0x80011a24u, 6u, (sint32)(0u - (uint32)(2147061164)), 255, 256, r_u32((uint32)(((uint32)(object) + (uint32)(44)))), time, 1));
-              ob_draft_unresolved_call(0x80011a24u, 6u, (sint32)(0u - (uint32)(2147061160)), 128, 256, r_u32((uint32)(((uint32)(object) + (uint32)(44)))), time, 0);
+              {
+                sound_stop_voice_masked((sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104)))), (uint32)v75);
+                ob_native_pump();
+              }
+              uint32 spatial_voice = sound_play_at_node(0x80067254u, 255, 256, r_u32(object + 44u), time, 1);
+              ob_native_pump();
+              w_u16((uint32)v23 + 104u, spatial_voice);
+              sound_play_at_node(0x80067258u, 128, 256, r_u32(object + 44u), time, 0);
+              ob_native_pump();
             }
               w_u32((uint32)((sint32)((uint32)(v23) + (uint32)(160))), 1);
               v6 = 1;
@@ -699,8 +735,13 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
               if (!(r_u32((uint32)((sint32)((uint32)(v23) + (uint32)(160))))))
             {
               if (((sint32)((sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104))))) >= (sint32)(0)))
-                ob_draft_unresolved_call(0x8001195cu, 2u, (sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104)))), (uint32)v75);
-              w_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104))), ob_draft_unresolved_call(0x80011a24u, 6u, (sint32)(0u - (uint32)(2147061156)), 255, 256, r_u32((uint32)(((uint32)(object) + (uint32)(44)))), time, 1));
+              {
+                sound_stop_voice_masked((sint16)r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(104)))), (uint32)v75);
+                ob_native_pump();
+              }
+              uint32 spatial_voice = sound_play_at_node(0x8006725Cu, 255, 256, r_u32(object + 44u), time, 1);
+              ob_native_pump();
+              w_u16((uint32)v23 + 104u, spatial_voice);
               w_u32((uint32)((sint32)((uint32)(v23) + (uint32)(160))), 1);
             }
               v75 = r_u32((uint32)(((uint32)(object) + (uint32)(120))));
@@ -734,8 +775,8 @@ uint32 ob_game_800B07E4(uint32 object, uint32 input_word, uint32 time)
       LABEL_93:
       w_u16((uint32)(((uint32)(r_u32((uint32)(((uint32)(object) + (uint32)(124))))) + (uint32)(4))), ((uint32)(r_u16((uint32)(((uint32)(r_u32((uint32)(((uint32)(object) + (uint32)(124))))) + (uint32)(4))))) + (uint32)(v9)));
 
-      w_u32((uint32)v23 + 52u, (uint32)((sint32)(r_u32(r_u32(object + 124u)) * (uint32)r_s16(0x8006C304u + 2u * ((r_u16(r_u32(object + 124u) + 4u) + 8u) >> 4) + 0u)) / 16384));
-      w_u32((uint32)v23 + 60u, (uint32)((sint32)(r_u32(r_u32(object + 124u)) * (uint32)r_s16(0x8006C304u + 2u * ((r_u16(r_u32(object + 124u) + 4u) + 8u) >> 4) + 2048u)) / 16384));
+      w_u32((uint32)v23 + 52u, (uint32)((sint32)(r_u32(r_u32(object + 124u)) * (uint32)angle_sine_q14[((r_u16(r_u32(object + 124u) + 4u) + 8u) >> 4)]) / 16384));
+      w_u32((uint32)v23 + 60u, (uint32)((sint32)(r_u32(r_u32(object + 124u)) * (uint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + ((r_u16(r_u32(object + 124u) + 4u) + 8u) >> 4)]) / 16384));
       w_u16((uint32)((sint32)((uint32)(v23) + (uint32)(48))), ((uint32)(r_u16((uint32)(((uint32)(r_u32((uint32)(((uint32)(object) + (uint32)(124))))) + (uint32)(4))))) + (uint32)(r_u16((uint32)((sint32)((uint32)(v23) + (uint32)(80)))))));
       goto LABEL_94;
     }

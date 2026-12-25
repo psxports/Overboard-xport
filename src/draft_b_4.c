@@ -1,3 +1,17 @@
+#include "native_heap.h"
+#include "archive_files.h"
+#include "memory_frontier.h"
+#include "world_grid.h"
+#include "game_random.h"
+#include "native_cd_toc.h"
+#include "session.h"
+#include "scene_matrices.h"
+#include "sound.h"
+#include "profiler.h"
+#include "game_clock.h"
+#include "loading.h"
+#include "frame.h"
+#include "background.h"
 #include "draft_signatures.h"
 #include "psx.h"
 #include "native_runtime.h"
@@ -137,236 +151,6 @@ uint32 sub_800496D8(uint32 a1)
 }
 
 
-uint32 sub_800553D0(uint32 a1, uint32 a2, uint32 a3)
-{
-    FUNCTION_MARKER(0x800553d0u, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_80063FC8 */
-  uint32 v5;
-  uint32 v6;
-  sint32 result;
-  sint32 v8;
-  uint32 v9;
-  sint32 v10;
-  sint32 v11;
-  sint32 v12;
-  sint32 v13;
-  sint32 v14;
-  sint32 v15;
-  uint32 v16;
-  sint32 v17;
-  sint32 v18;
-  sint32 v19;
-  sint32 v20;
-  sint32 v21;
-  sint32 v22;
-  sint32 v23;
-  sint32 v24;
-  v5 = r_u32((uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(a3))) - (uint32)(2146920180))));
-  v6 = (uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(a3))) - (uint32)(2146920172)));
-  if ((r_u32(v6) < (sint32)((uint32)(a2) + (uint32)(v5))))
-    a2 = ((uint32)(r_u32(v6)) - (uint32)(v5));
-  if (!a2)
-    return 0;
-  v8 = r_u32((uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(a3))) - (uint32)(2146920176))));
-  if (!(sint32)r_u32(0x800771ecu))
-    xport_mips_break(7u);
-  v9 = (((uint32)((v5 >> 11)) + (uint32)(v8)) / (sint32)r_u32(0x800771ecu));
-  if (!(sint32)r_u32(0x800771ecu))
-    xport_mips_break(7u);
-  v10 = a2;
-  v11 = 0;
-  v12 = (sint32)((((a2 + v5 - 1u) >> 11) + (uint32)v8) / r_u32(0x800771ECu) - v9 + 1u);
-  v13 = (sint32)((uint32)((sint32)((uint32)((sint32)((uint32)(v8) << (uint32)(11))) + (uint32)(v5))) - (uint32)(((uint32)(((uint32)(v9) * (uint32)((sint32)r_u32(0x800771ecu)))) << (uint32)(11))));
-  if (((sint32)(v12) > (sint32)(0)))
-  {
-    do
-    {
-      v14 = 0;
-      v15 = 0;
-      do
-      {
-        if ((((r_u32((uint32)((sint32)((uint32)(v15) - (uint32)(2146925912)))) & 1) != 0) && (r_u32((uint32)((sint32)((uint32)(v15) - (uint32)(2146925908)))) == v9)))
-          break;
-        ++v14;
-        v15 = ((uint32)(v15) + (uint32)(16));
-      }
-      while (((sint32)(v14) <= (sint32)(0)));
-      v16 = 0;
-      if ((v14 == 1))
-      {
-        v17 = 0;
-        v18 = (sint32)(0u - (uint32)(2146925904));
-        v19 = 0;
-        while (r_u32((uint32)((sint32)((uint32)(v19) - (uint32)(2146925912)))))
-        {
-          if ((!v17 || (r_u32((uint32)(v18)) < v16)))
-          {
-            v16 = r_u32((uint32)(v18));
-            v14 = v17;
-          }
-          v18 = ((uint32)(v18) + (uint32)(16));
-          ++v17;
-          v19 = ((uint32)(v19) + (uint32)(16));
-          if (((sint32)(v17) > (sint32)(0)))
-            goto LABEL_22;
-        }
-
-        v14 = v17;
-        LABEL_22:
-        v20 = (sint32)((uint32)(16) * (uint32)(v14));
-
-        sub_800552D4(((uint32)(v9) * (uint32)((sint32)r_u32(0x800771ecu))), r_u32((uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(v14))) - (uint32)(2146925900)))), (sint32)r_u32(0x800771ecu));
-        v21 = r_u32((uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(v14))) - (uint32)(2146925912))));
-        v22 = (sint32)r_u32(0x800775d4u);
-        w_u32((uint32)((sint32)((uint32)(v20) - (uint32)(2146925908))), v9);
-        w_u32((uint32)((sint32)((uint32)(v20) - (uint32)(2146925912))), (v21 | 1));
-        w_u32(0x800775d4u, (sint32)((uint32)(v22) + (uint32)(1)));
-        w_u32((uint32)((sint32)((uint32)(v20) - (uint32)(2146925904))), v22);
-      }
-      v23 = v10;
-      if (((sint32)((uint32)((sint32)r_u32(0x800771ecu)) << (uint32)(11)) < (uint32)((sint32)((uint32)(v10) + (uint32)(v13)))))
-        v23 = (sint32)((uint32)((sint32)((uint32)((sint32)r_u32(0x800771ecu)) << (uint32)(11))) - (uint32)(v13));
-      v24 = a1;
-      a1 = ((uint32)(a1) + (uint32)(v23));
-      v10 = ((uint32)(v10) - (uint32)(v23));
-      ob_draft_unresolved_call(0x80063fc8u, 3u, v24, (sint32)((uint32)(v13) + (uint32)(r_u32((uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(v14))) - (uint32)(2146925900)))))), v23);
-      if (!v10)
-        break;
-      v13 = 0;
-      ++v11;
-      ++v9;
-    }
-    while (((sint32)(v11) < (sint32)(v12)));
-  }
-  result = a2;
-  w_u32((uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(a3))) - (uint32)(2146920180))), ((uint32)(r_u32((uint32)((sint32)((uint32)((sint32)((uint32)(16) * (uint32)(a3))) - (uint32)(2146920180))))) + (uint32)(a2)));
-  return result;
-}
-
-
-uint32 sub_8004C64C(uint32 a1, uint32 a2, uint32 a3, uint32 a4)
-{
-    FUNCTION_MARKER(0x8004c64cu, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_80024D24 */
-    /* TODO: Bind external adapter for sub_8004C4D4 */
-    /* TODO: Bind external adapter for sub_8005160C */
-    /* TODO: Bind external adapter for sub_800257A0 */
-    uint32 local_objects = ob_draft_scratch_acquire(24u);
-  sint32 v5;
-  sint32 v6;
-  uint32 v8;
-  sint32 v9;
-  uint32 v12;
-  sint32 v13;
-  sint32 v14;
-  sint32 i;
-  sint32 v16;
-  sint32 v17;
-  uint32 v18;
-  sint32 v19;
-  sint32 v20;
-  sint32 v21;
-  sint32 v22;
-  sint32 v23;
-  ;
-  sint32 v26;
-  sint32 v27;
-  v5 = a2;
-  v6 = a3;
-  v8 = a4;
-  v9 = 0;
-  v26 = 1;
-  if ((((sint32)r_u32(0x800665d8u) & 3) != 0))
-  {
-    v12 = (uint32)(sub_800257CC((sint32)((0x800665d8u))));
-  }
-  else
-  {
-    v12 = (uint32)((sint32)r_u32(0x800665d8u));
-    (w_u16((uint32)((sint32)((uint32)((sint32)r_u32(0x800665d8u)) - (uint32)(6))), (r_u16((uint32)((sint32)((uint32)((sint32)r_u32(0x800665d8u)) - (uint32)(6)))) + 1u)), r_u16((uint32)((sint32)((uint32)((sint32)r_u32(0x800665d8u)) - (uint32)(6)))));
-  }
-  v13 = (sint32)r_u32(a1);
-  w_u32(0x80077644u, (sint32)(v12));
-  if (((sint32)(v13) < (sint32)((sint32)(0u - (uint32)((sint32)r_u32(0x80077458u))))))
-  {
-    v14 = (sint32)(0u - (uint32)((sint32)r_u32(0x80077458u)));
-    do
-    {
-      v8 += (3) * 4u;
-      --v5;
-      ++v9;
-      v13 = ((uint32)(v13) + (uint32)(r_u32(v12)));
-      w_u32(a1, v13);
-    }
-    while (((sint32)(v13) < (sint32)(v14)));
-  }
-  for (i = (sint32)((uint32)((sint32)r_u32(a1)) + (uint32)((sint32)((uint32)(v5) * (uint32)(r_u32((uint32)((sint32)r_u32(0x80077644u))))))); ((sint32)((sint32)r_u32(0x80077458u)) < (sint32)(i)); ++v9)
-  {
-    i = ((uint32)(i) - (uint32)(r_u32((uint32)((sint32)r_u32(0x80077644u)))));
-    --v5;
-  }
-
-  v16 = (sint32)r_u32((a1 + (2) * 4u));
-  v17 = (sint32)r_u32(0x80077468u);
-  if (((sint32)((sint32)r_u32(0x80077468u)) < (sint32)(v16)))
-  {
-    v18 = (uint32)((sint32)r_u32(0x80077644u));
-    do
-    {
-      v8 += ((sint32)((uint32)(3) * (uint32)(a2))) * 4u;
-      --v6;
-      ++v9;
-      v16 = ((uint32)(v16) - (uint32)(r_u32(v18)));
-      w_u32((a1 + (2) * 4u), v16);
-    }
-    while (((sint32)(v17) < (sint32)(v16)));
-  }
-  v19 = (sint32)r_u32((a1 + (2) * 4u));
-  if (((sint32)((sint32)((uint32)(v19) - (uint32)((sint32)((uint32)(v6) * (uint32)(r_u32((uint32)((sint32)r_u32(0x80077644u)))))))) < (sint32)((sint32)(0u - (uint32)((sint32)r_u32(0x80077468u))))))
-  {
-    v20 = (sint32)((uint32)(v6) * (uint32)(r_u32((uint32)((sint32)r_u32(0x80077644u)))));
-    do
-    {
-      v20 = ((uint32)(v20) - (uint32)(r_u32((uint32)((sint32)r_u32(0x80077644u)))));
-      --v6;
-      ++v9;
-    }
-    while (((sint32)((sint32)((uint32)(v19) - (uint32)(v20))) < (sint32)((sint32)(0u - (uint32)((sint32)r_u32(0x80077468u))))));
-  }
-  if (v9)
-    ob_draft_unresolved_call(0x80024d24u, 4u, a4, (sint32)((uint32)((sint32)((uint32)(36) * (uint32)(a2))) * (uint32)(a3)), 2147483639, 0);
-  sub_80051400(a1, (local_objects + 0u));
-  v21 = 0;
-  if (((sint32)(v6) > (sint32)(0)))
-  {
-    v27 = (sint32)((uint32)(36) * (uint32)(a2));
-    do
-    {
-      ob_draft_unresolved_call(0x8004c4d4u, 3u, v8, (sint32)((local_objects + 0u)), (sint32)((uint32)(3) * (uint32)(a2)));
-      v22 = (sint32)((uint32)(v5) - (uint32)(2));
-      if ((v5 != 1))
-      {
-        v23 = (sint32)((uint32)(12) * (uint32)(v26));
-        do
-        {
-          ob_draft_unresolved_call(0x8005160cu, 3u, (local_objects + 0u), 0, v26);
-          v8 = (uint32)(((uint32)(v8) + (v23) * 1u));
-          ob_draft_unresolved_call(0x8004c4d4u, 3u, v8, (sint32)((local_objects + 0u)), (sint32)((uint32)(3) * (uint32)(a2)));
-          --v22;
-        }
-        while ((v22 != (sint32)(0u - (uint32)(1))));
-      }
-      v26 = (sint32)(0u - (uint32)(v26));
-      ob_draft_unresolved_call(0x8005160cu, 3u, (local_objects + 0u), 1, 1);
-      ++v21;
-      v8 = (uint32)(((uint32)(v8) + (v27) * 1u));
-    }
-    while (((sint32)(v21) < (sint32)(v6)));
-  }
-  { uint32 draft_return = ob_draft_unresolved_call(0x800257a0u, 1u, (0x800665d8u)); ob_draft_scratch_release(local_objects);  return draft_return; }
-}
-
-
 uint32 sub_80025DA0(uint32 a1, uint32 a2)
 {
     FUNCTION_MARKER(0x80025da0u, "SLES_008.65");
@@ -433,11 +217,11 @@ uint32 sub_80025DA0(uint32 a1, uint32 a2)
   w_u32(0x80077220u, v3);
   w_u32(0x8007721cu, ((uint32)(((uint32)(v3) + (uint32)(v6))) - (uint32)(40)));
   w_u32(0x80077218u, ((uint32)(v3) + (uint32)(160)));
-  w_u32(0x80077244u, ((uint32)(v6) - (uint32)(200)));
-  w_u32(0x80077248u, ((uint32)(v6) - (uint32)(200)));
-  w_u32(0x80077238u, 1);
-  w_u32(0x8007723cu, 1);
-  w_u32(0x80077240u, 0);
+  heap_accounting.capacity = ((uint32)(v6) - (uint32)(200));
+  heap_accounting.available = ((uint32)(v6) - (uint32)(200));
+  heap_accounting.block_count = 1;
+  heap_accounting.free_count = 1;
+  heap_accounting.used_count = 0;
   do
   {
     v7 = (sint32)r_u32((v5 + (1) * 4u));
@@ -456,7 +240,7 @@ uint32 sub_80025DA0(uint32 a1, uint32 a2)
   w_u32((v4 + (1) * 4u), v10);
   v11 = 0x8006C2DCu;
   v12 = (sint32)r_u32(0x80077218u);
-  v13 = (sint32)r_u32(0x80077248u);
+  v13 = (sint32)heap_accounting.available;
   v14 = (sint32)r_u32(0x8007721cu);
   w_u8((uint32)((sint32)((uint32)((sint32)r_u32(0x80077218u)) + (uint32)(32))), 0x80);
   v15 = (uint32)((sint32)r_u32(0x8007721cu));
@@ -578,7 +362,7 @@ uint32 sub_80025DA0(uint32 a1, uint32 a2)
   ob_draft_unresolved_call(0x8002679cu, 2u, (0x800770b4u), 1);
   sub_80027F54();
   sub_80027CD0(0xFFFF);
-  sub_800279D4(0xFFFF);
+  create_resource_type(0xFFFF);
   return sub_800260F8();
 }
 
@@ -587,9 +371,6 @@ uint32 sub_8004C944(uint32 a1)
 {
     FUNCTION_MARKER(0x8004c944u, "SLES_008.65");
     /* TODO: Bind external adapter for sub_8002DC10 */
-    /* TODO: Bind external adapter for sub_8002FAA8 */
-    /* TODO: Bind external adapter for sub_8004A564 */
-    /* TODO: Bind external adapter for sub_8004D0F8 */
     /* TODO: Bind external adapter for sub_800257A0 */
   sint32 v1;
   sint32 v2;
@@ -627,9 +408,9 @@ uint32 sub_8004C944(uint32 a1)
   sint32 result;
   v1 = (sint32)(0u - (uint32)(2146924488));
   v2 = 47;
-  w_u32(0x800C8560, 4);
-  w_u32(0x800775fcu, a1);
-  w_u32(0x80084A40, 0);
+  game_profiler.flags = 4;
+  grid_sample_time = a1;
+  scene_clip.grid_tests = 0;
   w_u32(0x8007733cu, 0);
   w_u32(0x80077580u, (sint32)(0u - (uint32)(2146959824)));
   do
@@ -717,7 +498,7 @@ uint32 sub_8004C944(uint32 a1)
   }
 
   v25 = (sint32)r_u32(0x800665d8u);
-  w_u32(0x800C8560, 2);
+  game_profiler.flags = 2;
   v26 = 0;
   if ((((sint32)r_u32(0x800665d8u) & 3) != 0))
     v25 = sub_800257CC((sint32)((0x800665d8u)));
@@ -731,7 +512,8 @@ uint32 sub_8004C944(uint32 a1)
   {
     ob_draft_unresolved_call(0x8002dc10u, 1u, (uint32)(0x800843F0));
     sub_8002F9C4((sint32)(0u - (uint32)(2146941968)), (sint32)(0x80073694u + (uint32)v28));
-    ob_draft_unresolved_call(0x8002faa8u, 2u, (uint32)(0x800843F0), 0x80073688u);
+    set_geometry_translation(0x800843F0u, (SCENE_POSITION){0});
+    ob_native_pump();
     v29 = (uint32)((sint32)((uint32)(v27) - (uint32)(2146919448)));
     for (i2 = (sint32)(0u - (uint32)(2146941968)); (i2 != (sint32)(0u - (uint32)(2146941888))); i2 = ((uint32)(i2) + (uint32)(16)))
     {
@@ -751,30 +533,35 @@ uint32 sub_8004C944(uint32 a1)
   }
   while (((sint32)(v26) < (sint32)(4)));
   sub_8004E3B0();
-  if (!(sint32)r_u32(0x800771d0u))
+  if (!game_session.arena_mode)
     sub_8004A48C((sint32)(0u - (uint32)(2146943328)));
-  sub_8004CD2C();
-  w_u8(0x80077654u, ob_draft_unresolved_call(0x8004a564u, 1u, (sint32)(0u - (uint32)(2146942072))));
+  grid_view_update();
+  uint32 direction = ob_classify_matrix_direction(0x80084388u);
+  ob_native_pump();
+  grid_view.direction = (uint8)direction;
   sub_80031FEC();
-  if (!(sint32)r_u32(0x800771d0u))
-    ob_draft_unresolved_call(0x8004d0f8u, 0u);
-  sub_8004A5C4();
-  if (!(sint32)r_u32(0x800771d0u))
+  if (!game_session.arena_mode)
   {
-    sub_8004DFB8((sint32)r_u32(0x80077644u));
-    if (!(sint32)r_u32(0x800771d0u))
+    grid_prepare_order();
+    ob_native_pump();
+  }
+  sub_8004A5C4();
+  if (!game_session.arena_mode)
+  {
+    grid_draw_visible(r_u32(0x80077644u));
+    if (!game_session.arena_mode)
       ob_draft_unresolved_call(0x800257a0u, 1u, (0x800665d8u));
   }
-  if ((((sint32)r_u32(0x8006c208u) == 1) && (r_u8((uint32)((sint32)((uint32)((sint32)r_u32(0x80077190u)) + (uint32)(41)))) != 4)))
-    sub_80052A68();
+  if ((((sint32)level_effects.scrolling_grid == 1) && (r_u8((uint32)((sint32)((uint32)((sint32)r_u32(0x80077190u)) + (uint32)(41)))) != 4)))
+    draw_scrolling_grid();
   sub_80051974();
   result = 1;
-  if ((sint32)r_u32(0x800771d0u))
+  if (game_session.arena_mode)
   {
     ob_draft_unresolved_call(0x800257a0u, 1u, (0x800665d8u));
     result = 1;
   }
-  w_u32(0x800C8560, 1);
+  game_profiler.flags = 1;
   return result;
 }
 
@@ -967,7 +754,6 @@ uint32 sub_80039838(uint32 a1, uint32 a2, uint32 a3, uint32 a4)
 uint32 sub_8004FC64(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a5, uint32 a6, uint32 a7)
 {
     FUNCTION_MARKER(0x8004fc64u, "SLES_008.65");
-    /* TODO: Bind external adapter for sub_8005160C */
   sint32 v12;
   sint32 v13;
   sint32 v14;
@@ -1002,8 +788,8 @@ uint32 sub_8004FC64(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a5, uint3
   sint32 result;
   if (((sint32)(a4) >= (sint32)(10)))
   {
-    if (((sint32)(((sint32)((sint32)r_u32(0x800775ccu)) / (sint32)(2))) < (sint32)(a4)))
-      a4 = ((sint32)((sint32)r_u32(0x800775ccu)) / (sint32)(2));
+    if (((sint32)(((sint32)((sint32)world_grid.cell_size_q8) / (sint32)(2))) < (sint32)(a4)))
+      a4 = ((sint32)((sint32)world_grid.cell_size_q8) / (sint32)(2));
   }
   else
   {
@@ -1112,7 +898,8 @@ uint32 sub_8004FC64(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a5, uint3
     v26 = (sint32)((uint32)((sint32)r_u32((a1 + (23) * 4u))) + (uint32)(132));
     v27 = (sint32)(0u - (uint32)((sint32)r_u32((a1 + (6) * 4u))));
     w_u32((a1 + (4) * 4u), ((uint32)((sint32)r_u32((a1 + (4) * 4u))) - (uint32)((sint32)r_u32((a1 + (6) * 4u)))));
-    ob_draft_unresolved_call(0x8005160cu, 3u, v26, a7, v27);
+    ob_step_spatial_cell(v26, a7, v27);
+    ob_native_pump();
     (w_u32((a1 + (5) * 4u), ((sint32)r_u32((a1 + (5) * 4u)) + 1u)), (sint32)r_u32((a1 + (5) * 4u)));
   }
   else
@@ -1192,8 +979,7 @@ uint32 sub_80042B54(uint32 a1, uint32 a2, uint32 a3)
     w_u16(0x1F800000u, (uint32)(large ? x >> 4 : x));
     w_u16(0x1F800002u, (uint32)(large ? y >> 4 : y));
     w_u16(0x1F800004u, (uint32)(large ? z >> 4 : z));
-    for (uint32 index = 0u; index < 5u; ++index)
-        xport_gte_write_control(index, r_u32(0x8008C8A8u + 4u * index));
+    SetRotMatrix(&view_rotation);
     xport_gte_write_data(0u, r_u32(0x1F800000u));
     xport_gte_write_data(1u, r_u32(0x1F800004u));
     xport_gte_execute(0x486012u);
@@ -1221,18 +1007,18 @@ uint32 sub_80042B54(uint32 a1, uint32 a2, uint32 a3)
         sint32 camera_x = (sint32)r_u32(0x1F800018u);
         sint32 camera_y = (sint32)r_u32(0x1F80001Cu);
         sint32 camera_z = (sint32)r_u32(0x1F800020u);
-        if (camera_z < (sint32)(r_u32(0x800773B4u) - (uint32)radius))
+        if (camera_z < (sint32)(scene_clip.near_z - (uint32)radius))
             goto release_model;
-        if ((sint32)(r_u32(0x800773B8u) + (uint32)radius) < camera_z)
+        if ((sint32)(scene_clip.far_z + (uint32)radius) < camera_z)
             goto release_model;
         sint32 magnitude_y = camera_y < 0 ? (sint32)(0u - (uint32)camera_y) : camera_y;
-        sint32 vertical = (sint32)((uint32)(((int64_t)camera_z * (sint16)r_u16(0x8007734Cu)) >> 14)
-            + (uint32)(((int64_t)magnitude_y * (sint16)r_u16(0x8007734Au)) >> 14));
+        sint32 vertical = (sint32)((uint32)(((sint64)camera_z * scene_clip.vertical.z) >> 14)
+            + (uint32)(((sint64)magnitude_y * scene_clip.vertical.y) >> 14));
         if (radius < vertical)
             goto release_model;
         sint32 magnitude_x = camera_x < 0 ? (sint32)(0u - (uint32)camera_x) : camera_x;
-        sint32 horizontal = (sint32)((uint32)(((int64_t)camera_z * (sint16)r_u16(0x80077344u)) >> 14)
-            + (uint32)(((int64_t)magnitude_x * (sint16)r_u16(0x80077340u)) >> 14));
+        sint32 horizontal = (sint32)((uint32)(((sint64)camera_z * scene_clip.horizontal.z) >> 14)
+            + (uint32)(((sint64)magnitude_x * scene_clip.horizontal.x) >> 14));
         if (radius < horizontal)
             goto release_model;
         sint32 magnitude_horizontal = horizontal < 0 ? (sint32)(0u - (uint32)horizontal) : horizontal;
@@ -1252,7 +1038,7 @@ uint32 sub_80042B54(uint32 a1, uint32 a2, uint32 a3)
         w_u8(record, 2u);
         w_u8(record + 1u, partial);
         w_u16(record + 2u, r_u16(a1));
-        w_u16(record + 4u, r_u32(0x80077350u));
+        w_u16(record + 4u, gpu_packets.order_slot);
         w_u32(record + 12u, r_u32(0x1F800018u));
         w_u32(record + 16u, r_u32(0x1F80001Cu));
         w_u32(record + 20u, r_u32(0x1F800020u));
@@ -1346,7 +1132,7 @@ uint32 sub_8004AAFC(uint32 a1, uint32 a2)
   v5 = r_u32((uint32)((sint32)((uint32)(a1) + (uint32)(40))));
   w_u16((uint32)((sint32)((uint32)(a1) + (uint32)(38))), ((uint32)(r_u16((uint32)((sint32)((uint32)(a1) + (uint32)(38))))) | (uint32)(0x40u)));
   if (!a2)
-    v3 = (uint32)(sub_80045464(r_u32((uint32)(((uint32)(r_u32((uint32)((sint32)((uint32)(a1) + (uint32)(24))))) + (uint32)(52)))), (sint32)r_u32(0x800775fcu)));
+    v3 = (uint32)(sub_80045464(r_u32((uint32)(((uint32)(r_u32((uint32)((sint32)((uint32)(a1) + (uint32)(24))))) + (uint32)(52)))), (sint32)grid_sample_time));
   v6 = r_u32((uint32)((sint32)r_u32(0x80077644u)));
   if (!(r_u32((uint32)((sint32)r_u32(0x80077644u)))))
     xport_mips_break(7u);
@@ -1401,7 +1187,7 @@ uint32 sub_8004AAFC(uint32 a1, uint32 a2)
     v17 = (v4 & 4);
     if ((r_u8(local_objects + 0u) >= (sint32)((uint32)((sint32)((uint32)(16) * (uint32)((sint16)r_u16((uint32)((sint32)((uint32)((sint32)r_u32(0x80077644u)) + (uint32)(4))))))) - (uint32)(1))))
       goto LABEL_36;
-    if ((r_u8(local_objects + 0u) >= (uint32)((uint8)((sint8)r_u8(0x80077424u)))))
+    if ((r_u8(local_objects + 0u) >= (uint32)grid_view.camera_column))
     {
       v16 = ((uint32)(r_u8(local_objects + 8u)) + (uint32)(1));
       goto LABEL_34;
@@ -1410,7 +1196,7 @@ uint32 sub_8004AAFC(uint32 a1, uint32 a2)
   }
   else
   {
-    if (((uint8)((sint8)r_u8(0x80077424u)) >= (uint32)(r_u8(local_objects + 0u))))
+    if (((uint8)((sint8)grid_view.camera_column) >= (uint32)(r_u8(local_objects + 0u))))
     {
       v16 = ((uint32)(r_u8(local_objects + 8u)) - (uint32)(1));
       LABEL_34:
@@ -1438,7 +1224,7 @@ uint32 sub_8004AAFC(uint32 a1, uint32 a2)
     v19 = r_u8(local_objects + 1u);
     if ((r_u8(local_objects + 1u) < (sint32)((uint32)((sint32)((uint32)(16) * (uint32)((sint16)r_u16((uint32)((sint32)((uint32)((sint32)r_u32(0x80077644u)) + (uint32)(6))))))) - (uint32)(1))))
     {
-      if ((r_u8(local_objects + 1u) < (uint32)((uint8)((sint8)r_u8(0x80077425u)))))
+      if ((r_u8(local_objects + 1u) < (uint32)grid_view.camera_row))
       {
         v20 = ((uint32)(r_u8(local_objects + 9u)) + (uint32)(1));
         LABEL_47:
@@ -1453,7 +1239,7 @@ uint32 sub_8004AAFC(uint32 a1, uint32 a2)
   v21 = (sint32)((uint32)(v4) << (uint32)(16));
   if (!v19)
     goto LABEL_49;
-  if (((uint8)((sint8)r_u8(0x80077425u)) < v19))
+  if (((uint8)((sint8)grid_view.camera_row) < v19))
   {
     v20 = ((uint32)(r_u8(local_objects + 9u)) - (uint32)(1));
     goto LABEL_47;
@@ -1465,10 +1251,10 @@ uint32 sub_8004AAFC(uint32 a1, uint32 a2)
   LABEL_49:
   if (v21)
   {
-    v22 = (uint8)((sint8)r_u8(0x80077654u));
-    if ((((sint8)r_u8(0x80077654u) & 1) != 0))
+    v22 = (uint8)((sint8)grid_view.direction);
+    if ((((sint8)grid_view.direction & 1) != 0))
     {
-      if (((((sint8)r_u8(0x80077654u) == 1) && (r_u8(local_objects + 8u) < (uint32)(r_u8(local_objects + 0u)))) || (((sint8)r_u8(0x80077654u) == 3) && (r_u8(local_objects + 0u) < (uint32)(r_u8(local_objects + 8u))))))
+      if (((((sint8)grid_view.direction == 1) && (r_u8(local_objects + 8u) < (uint32)(r_u8(local_objects + 0u)))) || (((sint8)grid_view.direction == 3) && (r_u8(local_objects + 0u) < (uint32)(r_u8(local_objects + 8u))))))
         goto LABEL_70;
       if ((r_u8(local_objects + 0u) != r_u8(local_objects + 8u)))
         goto LABEL_71;
@@ -1477,7 +1263,7 @@ uint32 sub_8004AAFC(uint32 a1, uint32 a2)
       if ((r_u8(local_objects + 9u) < (uint32)(r_u8(local_objects + 1u))))
       {
         v23 = (r_u8(local_objects + 1u) < (uint32)(r_u8(local_objects + 9u)));
-        if ((r_u8(local_objects + 9u) >= (uint32)((uint8)((sint8)r_u8(0x80077425u)))))
+        if ((r_u8(local_objects + 9u) >= (uint32)grid_view.camera_row))
           goto LABEL_70;
       }
       if (!v23)
@@ -1499,11 +1285,11 @@ uint32 sub_8004AAFC(uint32 a1, uint32 a2)
         }
         goto LABEL_76;
       }
-      v24 = ((uint8)((sint8)r_u8(0x80077425u)) < (uint32)(r_u8(local_objects + 9u)));
+      v24 = ((uint8)((sint8)grid_view.camera_row) < (uint32)(r_u8(local_objects + 9u)));
     }
     else
     {
-      if (((!(sint8)r_u8(0x80077654u) && (r_u8(local_objects + 1u) < (uint32)(r_u8(local_objects + 9u)))) || (((sint8)r_u8(0x80077654u) == 2) && (r_u8(local_objects + 9u) < (uint32)(r_u8(local_objects + 1u))))))
+      if (((!(sint8)grid_view.direction && (r_u8(local_objects + 1u) < (uint32)(r_u8(local_objects + 9u)))) || (((sint8)grid_view.direction == 2) && (r_u8(local_objects + 9u) < (uint32)(r_u8(local_objects + 1u))))))
         goto LABEL_70;
       if ((r_u8(local_objects + 1u) != r_u8(local_objects + 9u)))
         goto LABEL_71;
@@ -1512,12 +1298,12 @@ uint32 sub_8004AAFC(uint32 a1, uint32 a2)
       if ((r_u8(local_objects + 8u) < (uint32)(r_u8(local_objects + 0u))))
       {
         v25 = (r_u8(local_objects + 0u) < (uint32)(r_u8(local_objects + 8u)));
-        if ((r_u8(local_objects + 8u) >= (uint32)((uint8)((sint8)r_u8(0x80077424u)))))
+        if ((r_u8(local_objects + 8u) >= (uint32)grid_view.camera_column))
           goto LABEL_70;
       }
       if (!v25)
         goto LABEL_71;
-      v24 = ((uint8)((sint8)r_u8(0x80077424u)) < (uint32)(r_u8(local_objects + 8u)));
+      v24 = ((uint8)((sint8)grid_view.camera_column) < (uint32)(r_u8(local_objects + 8u)));
     }
     if (!v24)
     {
@@ -1556,16 +1342,11 @@ uint32 sub_80023308(uint32 a1)
 {
     FUNCTION_MARKER(0x80023308u, "SLES_008.65");
     /* TODO: Bind external adapter for sub_80055FD8 */
-    /* TODO: Bind external adapter for sub_8001B048 */
     /* TODO: Bind external adapter for sub_80044D50 */
-    /* TODO: Bind external adapter for sub_8001D1B0 */
     /* TODO: Bind external adapter for sub_80054320 */
     /* TODO: Bind external adapter for sub_8005C504 */
     /* TODO: Bind external adapter for sub_8002CFA8 */
-    /* TODO: Bind external adapter for sub_8001DF34 */
-    /* TODO: Bind external adapter for sub_8001B008 */
     /* TODO: Confirm divide zero and overflow exception paths in the draft arithmetic */
-    /* TODO: Bind external adapter for sub_8002CFE4 */
     /* TODO: Bind external adapter for sub_80035220 */
     uint32 local_objects = ob_draft_scratch_acquire(64u);
 
@@ -1598,43 +1379,38 @@ uint32 sub_80023308(uint32 a1)
   ;
   ;
   ;
-  w_u32(((local_objects + 0u) + (0) * 4u), (sint32)r_u32(0x80010888u));
-  w_u32(((local_objects + 0u) + (1) * 4u), (sint32)r_u32(0x8001088cu));
-  w_u32(((local_objects + 0u) + (2) * 4u), (sint32)r_u32(0x80010890u));
-  w_u32(((local_objects + 16u) + (0) * 4u), (sint32)r_u32(0x80010894u));
-  w_u32(((local_objects + 16u) + (1) * 4u), (sint32)r_u32(0x80010898u));
-  w_u32(((local_objects + 16u) + (2) * 4u), (sint32)r_u32(0x8001089cu));
   w_u32(((local_objects + 32u) + (0) * 4u), (sint32)r_u32(0x800108a0u));
   w_u32(((local_objects + 32u) + (1) * 4u), (sint32)r_u32(0x800108a4u));
   w_u32(((local_objects + 32u) + (2) * 4u), (sint32)r_u32(0x800108a8u));
   w_u32(((local_objects + 32u) + (3) * 4u), (sint32)r_u32(0x800108acu));
   w_u16(local_objects + 48u, (sint16)r_u16(0x800108b0u));
-  sub_8005577C(128);
-  sub_80021EFC();
+  archive_cache_allocate(128);
+  loading_begin();
   sub_800170F8(0);
   ob_draft_unresolved_call(0x80055fd8u, 2u, 0, (sint32)(0u - (uint32)(2146919536)));
-  w_u32(0x80083E30, sub_800251E8((0x8006aa84u)));
+  loading_total_bytes = install_resource_directory(MENU_DIRECTORY);
   sub_800256CC(0x8006AA88u);
-  sub_80022058();
-  sub_80055808();
-  sub_800174CC(61440);
-  sub_80021A38(0);
-  sub_8001F874();
+  loading_finish();
+  archive_cache_release();
+  allocate_packet_pages(61440);
+  background_init();
+  music_init();
   ob_draft_unresolved_call(0x80055fd8u, 2u, 0, (sint32)(0u - (uint32)(2146919536)));
-  sub_8001F9B0(2, 1);
-  sub_8001DF58((uint32)r_u8(0x8006c22eu));
+  music_play(2, 1);
+  music_set_volume((uint32)game_options.music_volume);
   sub_800544EC();
-  w_u16(0x8008C704u, 12288u);
-  w_u16(0x8008C706, (sint32)(0u - (uint32)(5888)));
-  w_u16(0x8008CF8A, (sint32)(0u - (uint32)(13568)));
-  w_u16(0x8008C708, 12288);
-  w_u16(0x8008CF88, 0);
-  w_u16(0x8008CF8C, (sint32)(0u - (uint32)(4096)));
-  w_u32(0x80066030u, 0u);
-  sub_80030700(0, 0, 0);
-  sub_8003077C((sint32)(0u - (uint32)(2146908412)), 255, 2, 255, 255u, 255u);
+  menu_light[0] = 12288;
+  menu_light[1] = -5888;
+  menu_fill_light[1] = -13568;
+  menu_light[2] = 12288;
+  menu_fill_light[0] = 0;
+  menu_fill_light[2] = -4096;
+  scene_random_seed(0u);
+  scene_reset_lights(0, 0, 0);
+  scene_add_light(menu_light, 255, 2, 255, 255u, 255u);
   ob_draft_unresolved_call(0x80044d50u, 0u);
-  sub_80044DBC((local_objects + 0u), (local_objects + 32u), (local_objects + 16u), (sint32)r_u32(0x80077334u));
+  const SCENE_POSITION menu_position = {0, 0, (uint32)-5000};
+  set_scene_view(menu_position, local_objects + 32u, event_time_ms);
   sub_800224A0();
   /* TODO Overlay code targets remain unresolved until their actual loaded implementations are bound */
   if (a1)
@@ -1643,9 +1419,10 @@ uint32 sub_80023308(uint32 a1)
   }
   else
   {
-    w_u8(0x8006c231u, 0);
+    game_session.level = (uint8)(0);
     v3 = 0;
-    ob_draft_unresolved_call(0x8001d1b0u, 0u);
+    checkpoint_start_level();
+    ob_native_pump();
     w_u32(local_objects + 60u, ob_draft_unresolved_call(0x80097E5Cu, 1u, (sint32)(0u - (uint32)(2146842468))));
     v5 = ob_draft_unresolved_call(0x80097EF8u, 1u, (sint32)(0u - (uint32)(2146842324)));
     v4 = ob_draft_unresolved_call(0x80097E5Cu, 1u, (sint32)(0u - (uint32)(2146842444)));
@@ -1685,18 +1462,20 @@ uint32 sub_80023308(uint32 a1)
     {
       ob_draft_unresolved_call(0x80054320u, 0u);
       sub_8002D25C((sint32)(0u - (uint32)(2146906416)), (sint32)(0u - (uint32)(2146931856)));
-      sub_80012184();
-      sub_8001FC60();
+      update_sound_voices();
+      music_update();
       v22 = ob_draft_unresolved_call(0x80097944u, 1u, (local_objects + 56u));
       if ((sint32)r_u32(0x8009BB94))
         ob_draft_unresolved_call(0x80093E70u, 1u, r_u32(0x8009BB94u));
-      while (r_u32(0x80077620u))
-        ob_native_pump();
+      while (frame_pending)
+      {
+          ob_native_pump();
+      }
 
       ob_draft_unresolved_call(0x8005c504u, 1u, 0);
-      w_u32(0x8007754cu, (sint32)r_u32(0x8007737cu));
+      pending_frame = drawing_frame;
       ob_draft_unresolved_call(0x8002cfa8u, 0u);
-      w_u32(0x80077620u, 1);
+      frame_pending = 1;
       if ((v22 == 100))
       {
         v23 = ob_draft_unresolved_call(0x80095094u, 1u, 0);
@@ -1705,9 +1484,9 @@ uint32 sub_80023308(uint32 a1)
           if ((((sint32)(v23) > (sint32)(0)) && (v23 == 1)))
           {
             ob_draft_unresolved_call(0x800947B4u, 0u);
-            w_u8(0x8006c233u, 0);
-            sub_8001DF58((uint32)r_u8(0x8006c22eu));
-            ob_draft_unresolved_call(0x8001df34u, 1u, (uint32)r_u8(0x8006c22du));
+            game_session.demo = (uint8)(0);
+            music_set_volume((uint32)game_options.music_volume);
+            ob_draft_unresolved_call(0x8001df34u, 1u, (uint32)game_options.effects_volume);
           }
         }
         else
@@ -1715,8 +1494,8 @@ uint32 sub_80023308(uint32 a1)
           w_u32(local_objects + 56u, v7);
           ob_draft_unresolved_call(0x8009789Cu, 1u, v7);
           v22 = (sint32)(0u - (uint32)(1));
-          sub_8001DF58((uint32)r_u8(0x8006c22eu));
-          ob_draft_unresolved_call(0x8001df34u, 1u, (uint32)r_u8(0x8006c22du));
+          music_set_volume((uint32)game_options.music_volume);
+          ob_draft_unresolved_call(0x8001df34u, 1u, (uint32)game_options.effects_volume);
         }
       }
       else
@@ -1727,9 +1506,9 @@ uint32 sub_80023308(uint32 a1)
         {
           if ((v24 == 1))
           {
-            w_u8(0x8006c233u, 0);
-            w_u32(0x800771d0u, 1);
-            w_u8(0x8006c231u, (sint32)((uint32)((uint32)r_u8(0x8006c247u)) + (uint32)(20)));
+            game_session.demo = (uint8)(0);
+            game_session.arena_mode = 1u;
+            game_session.level = (uint8)((sint32)((uint32)((uint32)arena_options.arena) + (uint32)(20)));
             ob_draft_unresolved_call(0x800947B4u, 0u);
           }
         }
@@ -1742,18 +1521,20 @@ uint32 sub_80023308(uint32 a1)
       }
       else
       {
-        w_u32(0x800771d0u, 0);
+        game_session.arena_mode = 0u;
       }
-      if ((((sint32)r_u32(local_objects + 56u) == (sint32)r_u32(local_objects + 60u)) && ((sint32)((sint32)r_u32(0x8008969C)) <= (sint32)(0))))
+      if ((((sint32)r_u32(local_objects + 56u) == (sint32)r_u32(local_objects + 60u)) && ((sint32)((sint32)countdown_centiseconds) <= (sint32)(0))))
         break;
       if ((v22 != (sint32)(0u - (uint32)(1))))
         goto LABEL_33;
     }
 
-    w_u8(0x8006c230u, 1);
-    w_u8(0x8006c233u, 1);
-    w_u8(0x8006c234u, (((sint32)ob_draft_unresolved_call(0x8001b008u, 0u) >> 4) % 5));
-    switch ((uint32)r_u8(0x8006c234u))
+    game_session.player_count = (uint8)(1);
+    game_session.demo = (uint8)(1);
+    uint32 demo_roll = continuous_random15();
+    ob_native_pump();
+    game_session.demo_index = (uint8)((((sint32)demo_roll >> 4) % 5));
+    switch ((uint32)game_session.demo_index)
     {
       case 0:
         v25 = 2;
@@ -1774,7 +1555,7 @@ uint32 sub_80023308(uint32 a1)
       case 4:
         v25 = 16;
         LABEL_30:
-      w_u8(0x8006c231u, v25);
+      game_session.level = (uint8)(v25);
 
         break;
 
@@ -1783,26 +1564,22 @@ uint32 sub_80023308(uint32 a1)
 
     }
 
-    ob_draft_unresolved_call(0x8001d1b0u, 0u);
+    checkpoint_start_level();
+    ob_native_pump();
     ob_draft_unresolved_call(0x800978F0u, 1u, (sint32)r_u32(local_objects + 56u));
     LABEL_33:
-    sub_8001FC60();
+    music_update();
 
-    sub_80012184();
+    update_sound_voices();
     ob_draft_unresolved_call(0x800981C8u, 1u, (local_objects + 60u));
   }
   /* The original callback setter return is unused */
-  w_u32(0x80073518u, 0u);
-  sub_80021AD8();
-  sub_80017554();
+  frame_set_callback(NULL);
+  background_release();
+  release_packet_pages();
   sub_800259AC((0x8006aa84u));
-  sub_80026418();
+  purge_unlocked_blocks();
   ob_draft_unresolved_call(0x80035220u, 0u);
   sub_80017178();
-  { uint32 draft_return = sub_80024D54(0x3FFFF); ob_draft_scratch_release(local_objects);  return draft_return; }
+  { uint32 draft_return = fade_music_volume(0x3FFFF); ob_draft_scratch_release(local_objects);  return draft_return; }
 }
-
-
-
-
-

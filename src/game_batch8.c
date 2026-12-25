@@ -1,9 +1,13 @@
+#include "sound.h"
+#include "frame.h"
+#include "game_random.h"
+#include "scene_matrices.h"
+#include "profiler.h"
 #include "xport.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "native_extra_signatures.h"
 #include "draft_signatures.h"
-#include "movie_player.h"
 #include "native_runtime.h"
 
 typedef struct
@@ -107,7 +111,7 @@ static uint32 ob_batch8_interpolate_attributes(uint32 edge, OB_CLIP_POOL *pool)
         first = r_u32(edge + 16);
         second = r_u32(edge + 12);
     }
-    if (r_u16(0x800774E4) & 2)
+    if (active_polygon_flags & 2)
     {
         uint32 target = r_u32(second);
         uint32 base = r_u32(first);
@@ -167,7 +171,7 @@ static void ob_batch8_project_clip_point(uint32 point)
 
 static uint32 ob_batch8_close_chain(uint32 saved_tag, uint32 exhausted)
 {
-    uint32 head = r_u32(0x80077634);
+    uint32 head = gpu_packets.tail;
     uint32 tag = (r_u32(head) & 0xFF000000) | (saved_tag & 0xFFFFFF);
     w_u32(head, tag);
     return exhausted ? head : tag;
@@ -177,13 +181,13 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
 {
     FUNCTION_MARKER(0x8003DF98, "SLES_008.65");
     uint32 previous_state = 0;
-    if (!r_u32(0x800774CC)) w_u32(0x80077634, r_u32(0x8007737C) + r_u32(0x80077350) * 4 + 112);
-    uint32 saved_tag = r_u32(r_u32(0x80077634));
-    if (r_u16(0x80077638))
+    if (!scene_clip.nesting) gpu_packets.tail = drawing_frame->order_table_dma + gpu_packets.order_slot * 4;
+    uint32 saved_tag = r_u32(gpu_packets.tail);
+    if (clip_queue.object_count)
     {
         uint32 input = r_u32(r_u32(0x80077598) + 32);
         ob_batch8_matrix(r_u32(0x80077558), 0x8007FE08);
-        uint32 count = r_u16(0x80077388);
+        uint32 count = mesh_state.vertex_count;
         uint32 output = r_u32(0x80077574);
         for (uint32 index = 0; index < count; ++index)
         {
@@ -192,13 +196,13 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
             w_u16(output + 22, r_u16(output + 22) | 0x8000);
             output += 24;
         }
-        ob_classify_clip_planes(r_u32(0x80077574), r_u16(0x80077388));
-        ob_main_80032A68(r_u32(0x80077574), r_u16(0x80077388));
+        ob_classify_clip_planes(r_u32(0x80077574), mesh_state.vertex_count);
+        ob_main_80032A68(r_u32(0x80077574), mesh_state.vertex_count);
     }
     uint32 edge_cursor = r_u32(0x80077518);
-    uint32 count = r_u16(0x800775A4);
+    uint32 count = mesh_state.edge_count;
     for (uint32 index = 0; index < count; ++index, edge_cursor += 44) w_u32(edge_cursor + 28, 128);
-    uint32 capacity = r_u16(0x80077388) >> 1;
+    uint32 capacity = mesh_state.vertex_count >> 1;
     OB_CLIP_POOL points = {0, 0, capacity, 24, 1};
     OB_CLIP_POOL attributes = {0, 0, capacity, 16, 0};
     points.cursor = sub_8002D98C(capacity * 24);
@@ -209,24 +213,25 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
         attributes.ready = 1;
     }
     uint32 order = r_u32(0x800775E4);
-    uint32 remaining = r_u16(0x800775F0) + r_u16(r_u32(0x80077598));
+    uint32 remaining = mesh_state.polygon_count + r_u16(r_u32(0x80077598));
     while (remaining)
     {
         --remaining;
         uint32 identifier = r_u16(order);
         if (identifier == 0xFFFF)
         {
-            uint32 saved = sub_800409E0();
+            SAVED_RENDER_STATE parent;
+            uint32 saved = render_save_state(&parent);
             uint32 low = r_u16(order + 2);
             uint32 argument = r_u32(context + 32);
-            w_u32(0x800774CC, r_u32(0x800774CC) + 1);
+            ++scene_clip.nesting;
             uint32 packed = (r_u16(order + 4) << 16) + low;
             uint32 kind = r_u16(context + 2);
             ob_draft_unresolved_call(r_u32(context + 36), 3, argument, packed, kind);
-            w_u32(0x800774CC, r_u32(0x800774CC) - 1);
-            sub_80040BF0(saved);
+            --scene_clip.nesting;
+            render_restore_state(saved, &parent);
             order += 6;
-            if ((sint32)(r_u32(0x800775BC) - r_u32(0x800774A8)) < (sint32)(remaining << 6))
+            if ((sint32)(gpu_packets.limit - gpu_packets.cursor) < (sint32)(remaining << 6))
                 return ob_batch8_close_chain(saved_tag, 1);
             continue;
         }
@@ -238,11 +243,11 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
         w_u32(0x80077418, stream + 2);
         uint32 flags = r_u16(stream);
         w_u32(0x80077384, stream + 2);
-        uint32 planes = r_u16(0x80077638);
+        uint32 planes = clip_queue.object_count;
         w_u32(0x80077418, stream + 4);
-        w_u16(0x800774E4, flags);
+        active_polygon_flags = (uint16)(flags);
         count = r_u16(stream + 2);
-        w_u16(0x800775B4, count);
+        scene_clip.vertex_count = count;
         uint32 all = 0xFFFFFFFF;
         uint32 any = 0;
         uint32 vertices = r_u32(0x80077574);
@@ -266,7 +271,7 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
             if (all & 0xFFF) continue;
             if (!any || (max_x - min_x < 1023 && max_y - min_y < 500 && !(any & 0x7000)))
             {
-                count = r_u16(0x800775B4);
+                count = scene_clip.vertex_count;
                 w_u32(0x80077384, r_u32(0x80077384) + count * 2 + 2);
                 w_u32(0x80077418, r_u32(0x80077418) + count * 4);
                 ob_main_8003BB2C();
@@ -284,7 +289,7 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
             if (all & 0xFFFFFFBF) continue;
             if (!any)
             {
-                count = r_u16(0x800775B4);
+                count = scene_clip.vertex_count;
                 w_u32(0x80077418, r_u32(0x80077418) + count * 4);
                 w_u32(0x80077384, r_u32(0x80077384) + count * 2 + 2);
                 ob_main_8003BB2C();
@@ -295,7 +300,7 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
         uint32 pending = 0;
         ob_batch8_matrix(r_u32(0x80077558), 0x8007FE08);
         any = 0;
-        count = r_u16(0x800775B4);
+        count = scene_clip.vertex_count;
         uint32 tail = r_u32(0x80077394);
         uint32 edge_table = r_u32(object + 36);
         vertices = r_u32(0x80077574);
@@ -346,40 +351,38 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
             pending += extra;
         }
         if (all & 0xFFFFFFBF) continue;
-        uint32 wire = r_u16(0x8007748C) & 0x3F;
+        uint32 wire = mesh_state.object_flags & 0x3F;
         w_u32(edge_cursor, 0);
         if (wire) ob_main_8003D0EC();
         else ob_main_8003CC8C(0, tail);
         uint32 intersections = 0;
         if ((any & 0xFFFFFFBF) || pending)
         {
-            uint32 masks = r_u32(0x800775C4);
-            uint32 callbacks = r_u32(0x8007736C);
-            w_u16(0x80077382, 1);
+            scene_clip.next_plane = 1;
             w_u32(0x800775B8, r_u32(0x800773DC));
             w_u32(0x80077414, r_u32(0x80077560));
             uint32 plane_index = 0;
-            while ((sint32)plane_index < (sint32)(r_u16(0x80077364) + r_u16(0x80077638)))
+            while ((sint32)plane_index < (sint32)(clip_queue.view_count + clip_queue.object_count))
             {
-                w_u16(0x80077380, r_u16(0x80077382) - 1);
-                if ((r_u32(masks) & any) || pending)
+                scene_clip.plane_index = scene_clip.next_plane - 1;
+                if ((clip_queue.operations[plane_index].mask & any) || pending)
                 {
                     uint32 link = r_u32(0x80077394);
                     uint32 edge = r_u32(link);
-                    w_u16(0x800775B4, 0);
+                    scene_clip.vertex_count = 0;
                     while (edge)
                     {
-                        uint32 mask = r_u32(masks);
+                        uint32 mask = clip_queue.operations[plane_index].mask;
                         if (r_u32(edge + 20) & mask) previous_state = 0;
                         else if ((r_u32(edge + 24) & mask) || (r_u32(edge + 28) & mask))
                         {
-                            w_u16(0x800775B4, r_u16(0x800775B4) + 1);
+                            ++scene_clip.vertex_count;
                             uint32 point;
                             uint32 attribute = 0;
-                            if (r_u32(edge + 28) & r_u32(masks))
+                            if (r_u32(edge + 28) & clip_queue.operations[plane_index].mask)
                             {
                                 point = r_u32(edge + (r_u16(edge + 42) ? 8 : 4));
-                                if (r_u16(0x800774E4) & 6) attribute = ob_batch8_interpolate_attributes(edge, &attributes);
+                                if (active_polygon_flags & 6) attribute = ob_batch8_interpolate_attributes(edge, &attributes);
                                 w_u8(point + 20, 128);
                             }
                             else
@@ -388,7 +391,8 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
                                 w_u8(point + 20, 128);
                                 uint32 extra = r_u32(edge + 28);
                                 if (extra) w_u32(edge + 28, extra | 0x80);
-                                ob_draft_unresolved_call(r_u32(callbacks), 2, edge, point);
+                                clip_queue.operations[plane_index].intersect(edge, point);
+                                ob_native_pump();
                                 uint32 first = r_u32(r_u32(edge + 4) + 16);
                                 uint32 second = r_u32(r_u32(edge + 8) + 16);
                                 uint32 either = first | second;
@@ -397,7 +401,7 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
                                 any |= either;
                                 w_u32(edge + 24, either);
                                 if (both != either) w_u32(edge + 28, r_u32(edge + 28) | 0x80);
-                                if (r_u16(0x800774E4) & 6) attribute = ob_batch8_interpolate_attributes(edge, &attributes);
+                                if (active_polygon_flags & 6) attribute = ob_batch8_interpolate_attributes(edge, &attributes);
                             }
                             ++intersections;
                             if ((intersections & 0xFFFF) > 24)
@@ -410,14 +414,14 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
                                 w_u32(link, edge);
                                 uint32 bridge = r_u32(0x800775B8);
                                 w_u32(bridge + 4, point);
-                                if (r_u16(0x800774E4) & 6) w_u32(bridge + 12, attribute);
+                                if (active_polygon_flags & 6) w_u32(bridge + 12, attribute);
                                 link = edge;
                             }
                             else
                             {
                                 uint32 bridge = r_u32(0x800775B8);
                                 w_u32(bridge + 8, point);
-                                if (r_u16(0x800774E4) & 6) w_u32(bridge + 16, attribute);
+                                if (active_polygon_flags & 6) w_u32(bridge + 16, attribute);
                                 if (previous_state && previous_state != 2)
                                 {
                                     w_u32(link, edge);
@@ -438,7 +442,7 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
                                 bridge = r_u32(0x800775B8);
                                 uint32 first = r_u32(bridge + 4);
                                 uint32 second = r_u32(bridge + 8);
-                                w_u16(0x800775B4, r_u16(0x800775B4) + 1);
+                                ++scene_clip.vertex_count;
                                 uint32 first_flags = r_u32(first + 16);
                                 uint32 second_flags = r_u32(second + 16);
                                 w_u32(0x800775B8, bridge + 44);
@@ -452,7 +456,7 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
                         else
                         {
                             previous_state = 1;
-                            w_u16(0x800775B4, r_u16(0x800775B4) + 1);
+                            ++scene_clip.vertex_count;
                             w_u32(link, edge);
                             link = edge;
                         }
@@ -461,14 +465,12 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
                     w_u32(link, 0);
                 }
                 ++plane_index;
-                w_u16(0x80077382, r_u16(0x80077382) + 1);
-                callbacks += 4;
+                ++scene_clip.next_plane;
                 w_u32(0x80077414, r_u32(0x80077414) + 12);
-                masks += 4;
             }
         }
         ob_batch8_matrix(0x8007FE08, r_u32(0x80077558));
-        uint32 output = (uint32)r_u16(0x800775B4) * 16 < r_u32(0x8007759C) ? r_u32(0x80077530) : 0x8008CB50;
+        uint32 output = (uint32)scene_clip.vertex_count * 16 < geometry_scratch_remaining ? r_u32(0x80077530) : 0x8008CB50;
         w_u32(0x800774C0, output);
         uint32 edge = r_u32(r_u32(0x80077394));
         uint32 previous_second = r_u32(edge + 8);
@@ -487,7 +489,7 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
             {
                 uint32 point = selected == 1 ? first : second;
                 uint32 x = r_u16(point);
-                uint32 format = r_u16(0x800774E4);
+                uint32 format = active_polygon_flags;
                 w_u16(output, x);
                 w_u16(output + 2, r_u16(point + 2));
                 uint32 slot = edge + (selected == 1 ? 12 : 16);
@@ -508,10 +510,10 @@ uint32 ob_main_8003DF98(uint32 object, uint32 context)
             }
             edge = r_u32(edge);
         }
-        if ((sint32)(r_u32(0x800775BC) - r_u32(0x800774A8)) < (sint32)(r_u16(0x800775B4) << 6))
+        if ((sint32)(gpu_packets.limit - gpu_packets.cursor) < (sint32)(scene_clip.vertex_count << 6))
             return ob_batch8_close_chain(saved_tag, 1);
         ob_main_8003D20C();
-        if ((sint32)(r_u32(0x800775BC) - r_u32(0x800774A8)) < (sint32)(remaining << 6))
+        if ((sint32)(gpu_packets.limit - gpu_packets.cursor) < (sint32)(remaining << 6))
             return ob_batch8_close_chain(saved_tag, 1);
     }
     return ob_batch8_close_chain(saved_tag, 0);
@@ -549,7 +551,7 @@ static uint32 ob_batch8_plane_distance(uint32 plane, uint32 point)
 
 static void ob_batch8_intersect_plane(uint32 edge, uint32 point)
 {
-    uint32 bit = (uint32)1 << ((r_u16(0x80077380) + 8) & 31);
+    uint32 bit = (uint32)1 << ((scene_clip.plane_index + 8) & 31);
     uint32 outside = r_u32(edge + 8);
     w_u32(edge + 28, r_u32(edge + 28) | bit);
     uint32 inside;
@@ -558,7 +560,6 @@ static void ob_batch8_intersect_plane(uint32 edge, uint32 point)
     {
         destination = edge + 8;
         inside = r_u32(edge + 4);
-        w_u32(0x80077570, outside);
         w_u16(edge + 42, 1);
     }
     else
@@ -567,10 +568,9 @@ static void ob_batch8_intersect_plane(uint32 edge, uint32 point)
         outside = r_u32(edge + 4);
         destination = edge + 4;
         w_u16(edge + 42, 0);
-        w_u32(0x80077570, outside);
     }
     uint32 inside_distance = ob_batch8_plane_distance(r_u32(0x80077414), inside);
-    uint32 outside_distance = ob_batch8_plane_distance(r_u32(0x80077414), r_u32(0x80077570));
+    uint32 outside_distance = ob_batch8_plane_distance(r_u32(0x80077414), outside);
     uint32 plane = r_u32(0x80077414);
     uint32 inverted = r_u8(plane + 10);
     uint32 denominator;
@@ -589,16 +589,16 @@ static void ob_batch8_intersect_plane(uint32 edge, uint32 point)
     uint32 numerator = (uint32)(sint32)r_s16(edge + 32) << 12;
     uint32 fraction = (uint32)ob_batch8_divide(numerator, (uint32)(sint32)(sint16)denominator);
     w_u16(edge + 34, denominator);
-    w_u16(0x800735D0, fraction);
-    outside = r_u32(0x80077570);
-    w_u16(0x800735D8, fraction);
-    w_u16(0x800735E0, fraction);
     uint32 base = inverted ? outside : inside;
     uint32 target = inverted ? inside : outside;
     uint32 delta_x = (uint16)(r_u16(target + 8) - r_u16(base + 8));
     uint32 delta_y = (uint16)(r_u16(target + 10) - r_u16(base + 10));
     uint32 delta_z = (uint16)(r_u16(target + 12) - r_u16(base + 12));
-    ob_batch8_rotation(0x800735D0);
+    xport_gte_write_control(0, (uint16)fraction);
+    xport_gte_write_control(1, 0);
+    xport_gte_write_control(2, (uint16)fraction);
+    xport_gte_write_control(3, 0);
+    xport_gte_write_control(4, (uint16)fraction);
     xport_gte_write_data(0, delta_x | (delta_y << 16));
     /* The original temporary vector's upper padding half is unused by GTE */
     xport_gte_write_data(1, delta_z);
@@ -606,7 +606,6 @@ static void ob_batch8_intersect_plane(uint32 edge, uint32 point)
     w_u32(0x1F800000, xport_gte_read_data(25));
     w_u32(0x1F800004, xport_gte_read_data(26));
     w_u32(0x1F800008, xport_gte_read_data(27));
-    if (inverted) base = r_u32(0x80077570);
     w_u16(point + 8, r_u16(base + 8) + r_u32(0x1F800000));
     w_u16(point + 10, r_u16(base + 10) + r_u32(0x1F800004));
     w_u16(point + 12, r_u16(base + 12) + r_u32(0x1F800008));
@@ -618,10 +617,10 @@ static void ob_batch8_intersect_plane(uint32 edge, uint32 point)
         w_u16(edge + 32, distance - inside_distance);
     }
     w_u32(destination, point);
-    uint32 index = r_u16(0x80077382);
+    uint32 index = scene_clip.next_plane;
     plane = r_u32(0x80077560) + index * 12;
     w_u32(point + 16, 0);
-    while ((sint32)index < (sint32)r_u16(0x80077638))
+    while ((sint32)index < (sint32)clip_queue.object_count)
     {
         uint32 distance = ob_batch8_plane_distance(plane, point);
         if (r_u8(plane + 10)) distance = 0 - distance;
@@ -647,11 +646,11 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
 {
     FUNCTION_MARKER(0x8003F528, "SLES_008.65");
     uint32 previous_state = 0;
-    if (!r_u32(0x800774CC)) w_u32(0x80077634, r_u32(0x8007737C) + r_u32(0x80077350) * 4 + 112);
-    uint32 saved_tag = r_u32(r_u32(0x80077634));
+    if (!scene_clip.nesting) gpu_packets.tail = drawing_frame->order_table_dma + gpu_packets.order_slot * 4;
+    uint32 saved_tag = r_u32(gpu_packets.tail);
     ob_batch8_matrix(r_u32(0x80077558), 0x8007FE08);
     uint32 input = r_u32(r_u32(0x80077598) + 32);
-    uint32 vertex_count = r_u16(0x80077388);
+    uint32 vertex_count = mesh_state.vertex_count;
     uint32 transformed = r_u32(0x80077574);
     for (uint32 index = 0; index < vertex_count; ++index)
     {
@@ -662,11 +661,11 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
         w_u16(transformed + 22, cached | 0x8000);
         transformed += 24;
     }
-    ob_main_80032A68(r_u32(0x80077574), r_u16(0x80077388));
+    ob_main_80032A68(r_u32(0x80077574), mesh_state.vertex_count);
     uint32 edge_cursor = r_u32(0x80077518);
-    uint32 count = r_u16(0x800775A4);
+    uint32 count = mesh_state.edge_count;
     for (uint32 index = 0; index < count; ++index, edge_cursor += 44) w_u32(edge_cursor + 28, 128);
-    uint32 capacity = r_u16(0x80077388) >> 1;
+    uint32 capacity = mesh_state.vertex_count >> 1;
     OB_CLIP_POOL points = {0, 0, capacity, 24, 1};
     OB_CLIP_POOL attributes = {0, 0, capacity, 16, 0};
     points.cursor = sub_8002D98C(capacity * 24);
@@ -678,24 +677,25 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
     }
     uint32 order = r_u32(0x800775E4);
     ob_batch8_translation(r_u32(0x80077558));
-    uint32 remaining = r_u16(0x800775F0) + r_u16(r_u32(0x80077598));
+    uint32 remaining = mesh_state.polygon_count + r_u16(r_u32(0x80077598));
     while (remaining)
     {
         --remaining;
         uint32 identifier = r_u16(order);
         if (identifier == 0xFFFF)
         {
-            uint32 saved = sub_800409E0();
+            SAVED_RENDER_STATE parent;
+            uint32 saved = render_save_state(&parent);
             uint32 low = r_u16(order + 2);
             uint32 argument = r_u32(context + 32);
-            w_u32(0x800774CC, r_u32(0x800774CC) + 1);
+            ++scene_clip.nesting;
             uint32 packed = (r_u16(order + 4) << 16) + low;
             uint32 kind = r_u16(context + 2);
             ob_draft_unresolved_call(r_u32(context + 36), 3, argument, packed, kind);
-            w_u32(0x800774CC, r_u32(0x800774CC) - 1);
-            sub_80040BF0(saved);
+            --scene_clip.nesting;
+            render_restore_state(saved, &parent);
             order += 6;
-            if ((sint32)(r_u32(0x800775BC) - r_u32(0x800774A8)) < (sint32)(remaining << 6))
+            if ((sint32)(gpu_packets.limit - gpu_packets.cursor) < (sint32)(remaining << 6))
                 return ob_batch8_close_chain(saved_tag, 1);
             continue;
         }
@@ -708,9 +708,9 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
         uint32 flags = r_u16(stream);
         w_u32(0x80077384, stream + 2);
         w_u32(0x80077418, stream + 4);
-        w_u16(0x800774E4, flags);
+        active_polygon_flags = (uint16)(flags);
         count = r_u16(stream + 2);
-        w_u16(0x800775B4, count);
+        scene_clip.vertex_count = count;
         uint32 all = 0xFFFFFFFF;
         uint32 any = 0;
         uint32 vertices = r_u32(0x80077574);
@@ -724,7 +724,7 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
         if (all) continue;
         if (!any)
         {
-            count = r_u16(0x800775B4);
+            count = scene_clip.vertex_count;
             w_u32(0x80077418, r_u32(0x80077418) + count * 4);
             w_u32(0x80077384, r_u32(0x80077384) + count * 2 + 2);
             ob_main_8003BB2C();
@@ -733,7 +733,7 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
         all = 0xFFFFFFFF;
         uint32 pending = 0;
         any = 0;
-        count = r_u16(0x800775B4);
+        count = scene_clip.vertex_count;
         uint32 tail = r_u32(0x80077394);
         uint32 edge_table = r_u32(object + 36);
         vertices = r_u32(0x80077574);
@@ -769,38 +769,37 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
             pending += extra;
         }
         if (all) continue;
-        uint32 wire = r_u16(0x8007748C) & 0x3F;
+        uint32 wire = mesh_state.object_flags & 0x3F;
         w_u32(edge_cursor, 0);
         if (wire) ob_main_8003D0EC();
         else ob_main_8003CC8C(0, tail);
         uint32 intersections = 0;
         {
-            uint32 masks = r_u32(0x800775C4);
-            w_u16(0x80077382, 1);
+            scene_clip.next_plane = 1;
             w_u32(0x800775B8, r_u32(0x800773DC));
             w_u32(0x80077414, r_u32(0x80077560));
             uint32 plane_index = 0;
-            while ((sint32)plane_index < (sint32)r_u16(0x80077638))
+            while ((sint32)plane_index < (sint32)clip_queue.object_count)
             {
-                w_u16(0x80077380, r_u16(0x80077382) - 1);
-                if ((r_u32(masks) & any) || pending)
+                scene_clip.plane_index = scene_clip.next_plane - 1;
+                if ((clip_queue.operations[plane_index].mask & any) || pending)
                 {
                     uint32 link = r_u32(0x80077394);
                     uint32 edge = r_u32(link);
-                    w_u16(0x800775B4, 0);
+                    scene_clip.vertex_count = 0;
                     while (edge)
                     {
-                        uint32 mask = r_u32(masks);
+                        uint32 mask = clip_queue.operations[plane_index].mask;
                         if (r_u32(edge + 20) & mask) previous_state = 0;
                         else if ((r_u32(edge + 24) & mask) || (r_u32(edge + 28) & mask))
                         {
-                            w_u16(0x800775B4, r_u16(0x800775B4) + 1);
+                            ++scene_clip.vertex_count;
                             uint32 point;
                             uint32 attribute = 0;
-                            if (r_u32(edge + 28) & r_u32(masks))
+                            if (r_u32(edge + 28) & clip_queue.operations[plane_index].mask)
                             {
                                 point = r_u32(edge + (r_u16(edge + 42) ? 8 : 4));
-                                if (r_u16(0x800774E4) & 6) attribute = ob_batch8_interpolate_attributes(edge, &attributes);
+                                if (active_polygon_flags & 6) attribute = ob_batch8_interpolate_attributes(edge, &attributes);
                                 w_u8(point + 20, 128);
                             }
                             else
@@ -818,7 +817,7 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
                                 any |= either;
                                 w_u32(edge + 24, either);
                                 if (both != either) w_u32(edge + 28, r_u32(edge + 28) | 0x80);
-                                if (r_u16(0x800774E4) & 6) attribute = ob_batch8_interpolate_attributes(edge, &attributes);
+                                if (active_polygon_flags & 6) attribute = ob_batch8_interpolate_attributes(edge, &attributes);
                             }
                             ++intersections;
                             uint32 bridge_capacity = r_u16(0x800770EC);
@@ -832,14 +831,14 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
                                 w_u32(link, edge);
                                 uint32 bridge = r_u32(0x800775B8);
                                 w_u32(bridge + 4, point);
-                                if (r_u16(0x800774E4) & 6) w_u32(bridge + 12, attribute);
+                                if (active_polygon_flags & 6) w_u32(bridge + 12, attribute);
                                 link = edge;
                             }
                             else
                             {
                                 uint32 bridge = r_u32(0x800775B8);
                                 w_u32(bridge + 8, point);
-                                if (r_u16(0x800774E4) & 6) w_u32(bridge + 16, attribute);
+                                if (active_polygon_flags & 6) w_u32(bridge + 16, attribute);
                                 if (previous_state && previous_state != 2)
                                 {
                                     w_u32(link, edge);
@@ -860,7 +859,7 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
                                 bridge = r_u32(0x800775B8);
                                 uint32 first = r_u32(bridge + 4);
                                 uint32 second = r_u32(bridge + 8);
-                                w_u16(0x800775B4, r_u16(0x800775B4) + 1);
+                                ++scene_clip.vertex_count;
                                 uint32 first_flags = r_u32(first + 16);
                                 uint32 second_flags = r_u32(second + 16);
                                 w_u32(0x800775B8, bridge + 44);
@@ -874,7 +873,7 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
                         else
                         {
                             previous_state = 1;
-                            w_u16(0x800775B4, r_u16(0x800775B4) + 1);
+                            ++scene_clip.vertex_count;
                             w_u32(link, edge);
                             link = edge;
                         }
@@ -883,13 +882,12 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
                     w_u32(link, 0);
                 }
                 ++plane_index;
-                w_u16(0x80077382, r_u16(0x80077382) + 1);
+                ++scene_clip.next_plane;
                 w_u32(0x80077414, r_u32(0x80077414) + 12);
-                masks += 4;
             }
         }
         ob_batch8_rotation(0x8007FE08);
-        uint32 output = (uint32)r_u16(0x800775B4) * 16 < r_u32(0x8007759C) ? r_u32(0x80077530) : 0x8008CB50;
+        uint32 output = (uint32)scene_clip.vertex_count * 16 < geometry_scratch_remaining ? r_u32(0x80077530) : 0x8008CB50;
         w_u32(0x800774C0, output);
         uint32 edge = r_u32(r_u32(0x80077394));
         uint32 previous_second = r_u32(edge + 8);
@@ -908,7 +906,7 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
             {
                 uint32 point = selected == 1 ? first : second;
                 uint32 x = r_u16(point);
-                uint32 format = r_u16(0x800774E4);
+                uint32 format = active_polygon_flags;
                 w_u16(output, x);
                 w_u16(output + 2, r_u16(point + 2));
                 uint32 slot = edge + (selected == 1 ? 12 : 16);
@@ -929,10 +927,10 @@ uint32 ob_main_8003F528(uint32 object, uint32 context)
             }
             edge = r_u32(edge);
         }
-        if ((sint32)(r_u32(0x800775BC) - r_u32(0x800774A8)) < (sint32)(r_u16(0x800775B4) << 6))
+        if ((sint32)(gpu_packets.limit - gpu_packets.cursor) < (sint32)(scene_clip.vertex_count << 6))
             return ob_batch8_close_chain(saved_tag, 1);
         ob_main_8003D20C();
-        if ((sint32)(r_u32(0x800775BC) - r_u32(0x800774A8)) < (sint32)(remaining << 6))
+        if ((sint32)(gpu_packets.limit - gpu_packets.cursor) < (sint32)(remaining << 6))
             return ob_batch8_close_chain(saved_tag, 1);
     }
     return ob_batch8_close_chain(saved_tag, 0);
@@ -944,13 +942,13 @@ typedef struct
     uint32 result_v1;
 } OB_MONITOR_READ_REPLY;
 
-static OB_MONITOR_READ_REPLY ob_batch8_monitor_read(uint32 operation, uint32 handle, uint32 size, uint32 buffer)
+static OB_MONITOR_READ_REPLY ob_batch8_monitor_read(uint32 operation, uint32 handle, uint32 size, const uint8 *buffer)
 {
     /* TODO Bind host-monitor BREAK 0,0x106 and both returned register values */
     ob_native_missing(0x8005FBE8, 4, 4);
 }
 
-uint32 ob_main_8005FBE8(uint32 operation, uint32 handle, uint32 size, uint32 buffer)
+uint32 monitor_transfer_chunk(uint32 operation, uint32 handle, uint32 size, const uint8 *buffer)
 {
     FUNCTION_MARKER(0x8005FBE8, "SLES_008.65");
     OB_MONITOR_READ_REPLY reply = ob_batch8_monitor_read(operation, handle, size, buffer);
@@ -969,23 +967,12 @@ uint32 ob_main_80063D08(uint32 io_base_v1)
     return ob_draft_unresolved_call(continuation, 1, io_base_v1);
 }
 
-uint32 ob_movie_8008E500(uint32 limit)
-{
-    FUNCTION_MARKER(0x8008E500, "MOVIE.BIN");
-    if (limit == 0x80000000)
-        return ob_native_missing_value(0x8008E500, "Signed MIPS ADDI overflow");
-    sint32 test = (sint32)(limit - 1);
-    uint32 previous = r_u32(0x8008E4FC);
-    w_u32(0x8008E4FC, test <= 0 ? 0xFFFFFF : limit << 1);
-    return previous;
-}
-
 uint32 ob_game_800A6DF0(uint32 object)
 {
     FUNCTION_MARKER(0x800A6DF0, "GAME.BIN");
     uint32 node = r_u32(object + 44);
     w_u32(object + 288, 3);
-    sub_80045A44(node, 0x800C542C);
+    set_node_velocity(node, (SCENE_VELOCITY){.y = (uint32)-300});
     w_u8(r_u32(object + 60) + 54, 1);
     return 1;
 }
@@ -1006,7 +993,7 @@ uint32 ob_game_800A6624(uint32 object, uint32 context, uint32 time)
         break;
     case 7:
         w_u32(object + 252, (uint32)-2000);
-        sub_800458B4(r_u32(object + 44), object + 248, time);
+        set_node_position(r_u32(object + 44), (SCENE_POSITION){r_u32(object + 248), r_u32(object + 252), r_u32(object + 256)}, time);
         ob_main_8004659C(r_u32(object + 52), time);
         sub_8004F2C4(r_u32(object + 56), 1);
         sub_800440B8(r_u32(object + 48), (uint32)r_s16(object + 306));
@@ -1017,7 +1004,7 @@ uint32 ob_game_800A6624(uint32 object, uint32 context, uint32 time)
         {
             uint32 node = r_u32(object + 44);
             w_u32(object + 288, 4);
-            sub_80045A44(node, 0x800C5444);
+            set_node_velocity(node, (SCENE_VELOCITY){.y = 500});
         }
         break;
     case 8:
@@ -1025,7 +1012,7 @@ uint32 ob_game_800A6624(uint32 object, uint32 context, uint32 time)
         {
             uint32 node = r_u32(object + 44);
             w_u32(node + 136, r_u32(node + 136) - elapsed * 3);
-            sub_80045ADC(r_u32(object + 44));
+            update_velocity_flags(r_u32(object + 44));
             ob_invalidate_object_matrix(r_u32(object + 44));
         }
         break;
@@ -1033,11 +1020,7 @@ uint32 ob_game_800A6624(uint32 object, uint32 context, uint32 time)
         w_u8(r_u32(object + 60) + 54, 6);
         if (r_u32(script + 4) == 23)
         {
-            uint32 vector = ob_draft_scratch_acquire(16);
-            for (uint32 i = 0; i < 3; ++i)
-                w_u32(vector + i * 4, r_u32(0x8008E1C0 + i * 4));
-            sub_80045A44(r_u32(object + 44), vector);
-            ob_draft_scratch_release(vector);
+            set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){.y = 200});
             w_u32(object + 288, 5);
         }
         if (r_u32(script + 4) == 17)
@@ -1045,7 +1028,7 @@ uint32 ob_game_800A6624(uint32 object, uint32 context, uint32 time)
             if (r_u32(script + 8) < time)
                 ob_game_800A6DF0(object);
             else
-                ob_main_80011A24(0x800660C4, 128, 256, r_u32(object + 44), time, 0);
+                sound_play_at_node(0x800660C4, 128, 256, r_u32(object + 44), time, 0);
         }
         break;
     case 5:
@@ -1066,7 +1049,7 @@ uint32 ob_game_800A6624(uint32 object, uint32 context, uint32 time)
         if (r_s32(r_u32(object + 44) + 112) >= 5001)
         {
             ob_game_800A6D2C(r_u32(object + 44), time);
-            ob_main_80011A24(0x80068ADC, 128, 256, r_u32(object + 44), time, 0);
+            sound_play_at_node(0x80068ADC, 128, 256, r_u32(object + 44), time, 0);
             return ob_game_800BCAA0(object);
         }
         next_time = time + 200;
@@ -1074,7 +1057,7 @@ uint32 ob_game_800A6624(uint32 object, uint32 context, uint32 time)
     case 6: next_time = time + 5000; break;
     case 7:
         w_u32(object + 252, (uint32)-2000);
-        sub_800458B4(r_u32(object + 44), object + 248, time);
+        set_node_position(r_u32(object + 44), (SCENE_POSITION){r_u32(object + 248), r_u32(object + 252), r_u32(object + 256)}, time);
         next_time = time + r_u16(object + 268) * 1000;
         break;
     case 8: next_time = time + (uint32)r_s16(object + 308); break;
@@ -1106,26 +1089,22 @@ uint32 ob_game_800A6624(uint32 object, uint32 context, uint32 time)
 uint32 ob_game_80095EEC(uint32 object, uint32 x, uint32 y, uint32 z, uint32 time)
 {
     FUNCTION_MARKER(0x80095EEC, "GAME.BIN");
-    uint32 locals = ob_draft_scratch_acquire(32);
-    for (uint32 i = 0; i < 3; ++i)
-        w_u32(locals + i * 4, r_u32(0x8008D660 + i * 4));
     uint32 parent = r_u32(r_u32(object + 108));
-    ob_copy_advanced_position(r_u32(parent + 44), time, locals + 16);
+    SCENE_POSITION origin = advance_node_position(r_u32(parent + 44), time);
     uint32 distance;
     switch (r_s16(object + 296))
     {
-    case 0: distance = x - r_u32(locals + 16); break;
-    case 16384: distance = r_u32(locals + 24) - z; break;
-    case -32768: distance = r_u32(locals + 16) - x; break;
-    case -16384: distance = z - r_u32(locals + 24); break;
+    case 0: distance = x - origin.x; break;
+    case 16384: distance = origin.z - z; break;
+    case -32768: distance = origin.x - x; break;
+    case -16384: distance = z - origin.z; break;
     default:
         /* Only cardinal orientations define the original movement distance */
-        ob_draft_scratch_release(locals);
         return 0;
     }
     sint32 absolute = (sint32)distance < 0 ? (sint32)(0 - distance) : (sint32)distance;
     uint32 state = r_u32(object + 288);
-    uint32 vector = locals;
+    SCENE_VELOCITY velocity = {0};
     uint32 update = 0;
     if (state == 38)
     {
@@ -1133,12 +1112,12 @@ uint32 ob_game_80095EEC(uint32 object, uint32 x, uint32 y, uint32 z, uint32 time
         {
             uint32 effect = r_u32(parent + 52);
             if (!r_u32(effect + 28)) sub_80046544(effect);
-            sub_80045A44(r_u32(parent + 44), 0x8006C160);
+            set_node_velocity(r_u32(parent + 44), (SCENE_VELOCITY){0});
         }
         else if (absolute < 51)
         {
             w_u32(object + 288, 13);
-            sub_80045A44(r_u32(parent + 44), 0x8006C160);
+            set_node_velocity(r_u32(parent + 44), (SCENE_VELOCITY){0});
         }
     }
     else if (state == 14 || state == 15)
@@ -1148,31 +1127,28 @@ uint32 ob_game_80095EEC(uint32 object, uint32 x, uint32 y, uint32 z, uint32 time
             uint32 effect = r_u32(parent + 52);
             if (!r_u32(effect + 28)) sub_80046544(effect);
             w_u32(object + 288, 12);
-            vector = 0x8006C160;
         }
         else if (state == 15 && absolute < 51)
         {
             w_u32(object + 288, 13);
-            vector = 0x8006C160;
         }
         else
         {
             sint32 orientation = r_s16(0x800CBA30 + (uint32)(sint32)r_s16(object + 326) * 104);
             uint32 speed = state == 14 ? 1000 : (uint32)-1000;
-            if (orientation == -32768) w_u32(locals, speed);
-            else if (orientation == 0) w_u32(locals, 0 - speed);
-            else if (orientation == 16384) w_u32(locals + 8, speed);
-            else if (orientation == -16384) w_u32(locals + 8, 0 - speed);
+            if (orientation == -32768) velocity.x = speed;
+            else if (orientation == 0) velocity.x = 0 - speed;
+            else if (orientation == 16384) velocity.z = speed;
+            else if (orientation == -16384) velocity.z = 0 - speed;
         }
         update = 1;
-        sub_80045A44(r_u32(parent + 44), vector);
+        set_node_velocity(r_u32(parent + 44), velocity);
     }
     if (update)
     {
         if (r_u32(object + 64)) ob_unregister_effect_object(object + 64);
         ob_game_800C0744(object, 0, time + (uint32)r_s16(object + 308));
     }
-    ob_draft_scratch_release(locals);
     return (uint32)(sint32)(sint16)distance;
 }
 
@@ -1242,7 +1218,7 @@ uint32 ob_game_8009A860(uint32 object, uint32 owner, uint32 request, uint32 time
     w_u32(object + 52, sub_80046184(object, local, time));
     w_u32(object + 100, 0x8009A9A8);
     w_u32(object + 92, time + 140);
-    uint32 frame = ((sint32)ob_random15() >> 4) & 1;
+    uint32 frame = ((sint32)continuous_random15() >> 4) & 1;
     sint32 size = (sint32)((uint32)(sint32)r_s16(object + 140) << frame);
     w_u16(object + 142, frame);
     sub_800440B8(r_u32(object + 48), (uint32)(sint32)(sint16)(size / 8 + 300));

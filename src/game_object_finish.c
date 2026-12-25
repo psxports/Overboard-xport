@@ -1,3 +1,5 @@
+#include "native_runtime.h"
+#include "sound.h"
 #include "psx.h"
 #include "draft_signatures.h"
 #include "game_signatures.h"
@@ -36,8 +38,8 @@ void ob_game_800BFC18(uint32 object, uint32 context)
         uint32 properties = r_u32(object + 108u);
         uint32 index = r_u8(properties + 44u);
         uint32 node = r_u32(0x800D5C98u + 4u * index);
-        uint32 sound = ob_draft_unresolved_call(0x80011A24u, 6u,
-            0x800663D8u, 112u, 128u, r_u32(node + 44u), context, 1u);
+        uint32 sound = sound_play_at_node(0x800663D8u, 112u, 128u, r_u32(node + 44u), context, 1u);
+        ob_native_pump();
         w_u16(node + 306u, sound);
         ob_draft_unresolved_call(0x800C0744u, 3u, object, 0u, context + 100u);
         return;

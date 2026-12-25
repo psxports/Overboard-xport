@@ -1,3 +1,4 @@
+#include "scene_matrices.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -146,12 +147,21 @@ uint32 ob_game_800B762C(uint32 object, uint32 slot, uint32 request, uint32 angle
         uint32 ammunition = r_u16(attributes + index * 2u + 120u);
         w_u16(attributes + index * 2u + 120u, ammunition - cost);
     }
-    sub_80045378(node, time, request);
+    SCENE_POSITION world_position = node_world_position(node, time);
+    w_u32(request, world_position.x);
+    w_u32(request + 4, world_position.y);
+    w_u32(request + 8, world_position.z);
     uint32 result = r_u32(properties + 32u);
     if (result == 0u)
         result = r_u32(properties + 36u);
     if (result != 0u)
-        result = ob_main_80045410(r_u32(object + 44u), request + 32u);
+    {
+        SCENE_VELOCITY velocity = node_velocity(r_u32(object + 44u));
+        w_u32(request + 32u, velocity.x);
+        w_u32(request + 36u, velocity.y);
+        w_u32(request + 40u, velocity.z);
+        result = velocity.x;
+    }
     else
     {
         w_u32(request + 32u, 0u);

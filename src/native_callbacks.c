@@ -5,11 +5,6 @@
 
 sint32 ob_native_callback_dispatch(void *context, uint32 address)
 {
-    if (address == 0x8002CFF4u)
-    {
-        sub_8002CFF4();
-        return 1;
-    }
     ob_native_dispatch(address, 0u, NULL);
     return 1;
 }

@@ -1,3 +1,5 @@
+#include "sound.h"
+#include "session.h"
 #include "psx.h"
 #include "front_signatures.h"
 #include "native_runtime.h"
@@ -37,7 +39,7 @@ uint32 ob_front_8008E278(uint32 object)
 {
     FUNCTION_MARKER(0x8008E278u, "FRONT.BIN");
     if (r_u32(object + 120u) - 1u < 2u) return 256u;
-    sub_80011984(0x8006ABFCu,255u,25u,15u,256u,0u,0u);
+    sound_play_resource(0x8006ABFCu,255u,25u,15u,256u,0u,0u);
     w_u32(r_u32(0x8009BB90u) + 120u,1u);
     return 1u;
 }
@@ -54,9 +56,9 @@ uint32 ob_front_80092280(uint32 a1, uint32 a2)
     if (value == 0u) { ob_draft_unresolved_call(0x80011870u,1u,1u); sound = 0x8006AC1Cu; }
     else if (value == 1u) { ob_draft_unresolved_call(0x80011870u,1u,2u); sound = 0x8006AC3Cu; }
     else if (value == 2u) { ob_draft_unresolved_call(0x80011870u,1u,4u); sound = 0x8006AC18u; }
-    else { w_u8(0x8006C22Fu,value); return value; }
-    sub_80011984(sound,255u,15u,15u,256u,0u,0u);
-    value = r_u32(a2 + 8u); w_u8(0x8006C22Fu,value); return value;
+    else { game_options.audio_mode = (uint8)(value); return value; }
+    sound_play_resource(sound,255u,15u,15u,256u,0u,0u);
+    value = r_u32(a2 + 8u); game_options.audio_mode = (uint8)(value); return value;
 }
 
 uint32 ob_front_80092704(uint32 a1, uint32 a2)
@@ -197,33 +199,6 @@ uint32 ob_front_800949F4(uint32 object,uint32 state)
     w_u32(r_u32(object+52u)+40u,value); return value;
 }
 
-uint32 ob_front_80096B8C(uint32 selected_action,uint32 mode)
-{
-    FUNCTION_MARKER(0x80096B8Cu,"FRONT.BIN");
-    static const uint32 strings[4]={0x8008D754u,0x8008D75Cu,0x8008D764u,0x8008D76Cu};
-    uint32 result=0u;
-    for(uint32 i=0u;i<4u;++i)
-        result=ob_front_80094288(strings[i],r_u32(0x8009CF00u+i*4u),82u+i*56u,188u,mode==2u&&selected_action==i);
-    if(mode==2u) { result=0x8009BFA4u; w_u32(0x8009BB94u,result); }
-    return result;
-}
-
-uint32 ob_front_80094DFC(uint32 card,uint32 slot,uint32 x,uint32 y)
-{
-    FUNCTION_MARKER(0x80094DFCu,"FRONT.BIN");
-    uint32 record=0x80089D34u+card*552u+slot*36u;
-    uint32 texture=r_u32(0x8006CEC4u+slot*4u), header=0x80084AC8u+slot*512u;
-    uint32 pixels,palette,frames=r_u8(header+2u)&3u;
-    if(!r_u32(record)||!frames) { pixels=0x8009CD80u;palette=0x8009CE00u; }
-    else
-    {
-        if(frames>=2u) w_u32(record+8u,r_u32(record+8u)<frames*2u-1u?r_u32(record+8u)+1u:0u);
-        palette=header+96u;pixels=header+128u+(uint32)((sint32)r_u32(record+8u)/2)*128u;
-    }
-    ob_draft_unresolved_call(0x80020BD8u,3u,texture,pixels,palette);
-    return sub_80021460(texture,0u,0u,16u,16u,(uint32)(sint32)(sint16)x,(uint32)(sint32)(sint16)y,0u);
-}
-
 uint32 ob_front_800978F0(uint32 menu)
 {
     FUNCTION_MARKER(0x800978F0u,"FRONT.BIN");
@@ -316,117 +291,6 @@ uint32 ob_front_80097EF8(uint32 template_address)
     ob_draft_scratch_release(handle);return object;
 }
 
-void ob_front_80094FB0(uint32 source,uint32 destination,uint32 count)
-{
-    FUNCTION_MARKER(0x80094FB0u,"FRONT.BIN");
-    if((sint32)count<=0)return;
-    uint32 end=destination+count*2u;
-    do
-    {
-        uint32 pixel=r_u16(source),color=0u;
-        if(pixel)
-        {
-            uint32 sum=(pixel&31u)+((pixel>>5)&31u)+((pixel>>10)&31u);
-            uint32 red=(uint32)(((uint64)(sum*26u)*0x2C0B02C1u)>>36);
-            uint32 green=(uint32)(((uint64)(sum*22u)*0x2C0B02C1u)>>36);
-            uint32 blue=(uint32)(((uint64)(sum*15u)*0x2C0B02C1u)>>36);
-            color=red+(green<<5)+(blue<<10)+0x8000u;
-        }
-        w_u16(destination,(uint16)color);destination+=2u;source+=2u;
-    }while((sint32)destination<(sint32)end);
-}
-
-uint32 ob_front_80095F9C(uint32 card,uint32 slot,uint32 state)
-{
-    FUNCTION_MARKER(0x80095F9Cu,"FRONT.BIN");
-    uint32 x=136u+(uint32)((sint32)slot%5)*24u,y=88u+(uint32)((sint32)slot/5)*24u;
-    if(card==0xFFFFFFFFu)state=0u;
-    if(state==0u)return ob_draft_unresolved_call(0x80020A70u,8u,x,y,16u,16u,128u,128u,128u,1u);
-    if(state>=1u&&state<=3u)
-    {
-        if(r_u32(0x8006BCC4u)==card&&r_u32(0x8006BCC8u)==slot)
-            ob_draft_unresolved_call(0x80020A70u,8u,x-4u,y-4u,24u,24u,64u,64u,64u,1u);
-        if(state>=2u)ob_draft_unresolved_call(0x80020A70u,8u,x-4u,y-4u,24u,24u,96u,0u,0u,1u);
-        if(state<=2u)return ob_front_80094C68(card,slot,(uint32)(sint32)(sint16)x,(uint32)(sint32)(sint16)y);
-        ob_front_80094DFC(card,slot,(uint32)(sint32)(sint16)x,(uint32)(sint32)(sint16)y);
-        uint32 header=0x80084AC8u+slot*512u,text=0x8008D414u,storage=0u;
-        if(r_u8(header)==83u&&r_u8(header+1u)==67u)
-        {
-            storage=ob_draft_scratch_acquire(40u);
-            ob_draft_unresolved_call(0x80063FA8u,3u,storage,header+4u,32u);w_u8(storage+32u,0u);text=storage;
-        }
-        uint32 result=ob_front_8009465C(text,158u,91u,15u,8u,0u);
-        if(storage)ob_draft_scratch_release(storage);return result;
-    }
-    return (sint32)state<2?1u:3u;
-}
-
-uint32 ob_front_800962A4(uint32 card_state,uint32 card_status,uint32 disabled)
-{
-    FUNCTION_MARKER(0x800962A4u,"FRONT.BIN");
-    uint32 storage=ob_draft_scratch_acquire(112u),second=storage+56u,format=0;
-    w_u8(storage,r_u8(0x8008D420u));w_u8(storage+1u,r_u8(0x8008D421u));
-    w_u8(second,r_u8(0x8008D420u));w_u8(second+1u,r_u8(0x8008D421u));
-    ob_draft_unresolved_call(0x80063FD8u,3u,storage+2u,0u,48u);
-    ob_draft_unresolved_call(0x80063FD8u,3u,second+2u,0u,48u);
-    switch(card_state)
-    {
-    case 0xFFFFFFFFu:format=0x8008D424u;break;
-    case 0u:format=ob_draft_unresolved_call(0x800541A8u,1u,0u)?0x8008D44Cu:0x8008D43Cu;break;
-    case 1u:format=0x8008D45Cu;break;
-    case 2u:format=0x8008D46Cu;break;
-    case 3u:format=0x8008D47Cu;break;
-    case 4u:format=ob_draft_unresolved_call(0x800541A8u,1u,4u)?0x8008D49Cu:0x8008D48Cu;break;
-    case 5u:format=0x8008D4ACu;break;
-    case 6u:format=0x8008D4BCu;break;
-    case 7u:format=0x8008D4CCu;break;
-    default:break;
-    }
-    if(format) ob_draft_unresolved_call(0x80064028u,2u,card_state==0xFFFFFFFFu?second:storage,format);
-    if(card_state!=0xFFFFFFFFu)
-    {
-        switch(card_status)
-        {
-        case 0u:case 3u:ob_draft_unresolved_call(0x80064028u,4u,second,0x8008D4DCu,storage,0x8008D4E4u);break;
-        case 1u:ob_draft_unresolved_call(0x80064028u,4u,second,0x8008D4DCu,storage,0x8008D4FCu);break;
-        case 4u:ob_draft_unresolved_call(0x80064028u,4u,second,0x8008D4DCu,storage,0x8008D4F0u);break;
-        case 2u:case 5u:ob_draft_unresolved_call(0x80064028u,2u,second,0x8008D508u);break;
-        default:break;
-        }
-    }
-    uint32 result=ob_front_8009465C(second,51u,disabled?45u:91u,disabled?40u:15u,disabled?22u:8u,0u);
-    if(!disabled){result=card_state==0xFFFFFFFFu?0x8009BDE8u:0x8009BE7Cu;w_u32(0x8009BB94u,result);}
-    ob_draft_scratch_release(storage);return result;
-}
-
-uint32 ob_front_80096550(uint32 action,uint32 card,uint32 choice,uint32 mode)
-{
-    FUNCTION_MARKER(0x80096550u,"FRONT.BIN");
-    if(action>=23u)return 0u;
-    uint32 result=ob_front_80095DF0(card,action==0u?(mode==1u?2u:1u):0u,choice);
-    if(action==0u){if(mode==1u){result=0x8009BF10u;w_u32(0x8009BB94u,result);}return result;}
-    if(action==4u||action==14u)return result;
-    if(action<=3u)
-    {
-        uint32 heading=action==1u?0x8008D58Cu:action==2u?0x8008D5A0u:0x8008D568u;
-        uint32 interactive=action==2u||mode==1u;
-        ob_front_8009465C(heading,100u,interactive?91u:45u,interactive?15u:40u,interactive?8u:22u,0u);
-        uint32 yes=interactive&&!choice,no=interactive&&choice;
-        ob_front_80094488(0x8008D584u,162u,125u,yes?91u:45u,yes?15u:40u,yes?8u:22u,0u);
-        result=ob_front_80094488(0x8008D588u,202u,125u,no?91u:45u,no?15u:40u,no?8u:22u,0u);
-        if(interactive)
-        {
-            if(action==1u)result=choice?0x8009C038u:0x8009C0CCu;
-            else if(action==2u)result=choice?0x8009C160u:0x8009C1F4u;
-            else result=choice?0x8009C288u:0x8009C31Cu;
-            w_u32(0x8009BB94u,result);
-        }
-        return result;
-    }
-    static const uint32 messages[23]={0u,0u,0u,0u,0u,0x8008D5A8u,0x8008D5B4u,0x8008D5C0u,0x8008D5FCu,0x8008D5DCu,0x8008D608u,0x8008D614u,0x8008D624u,0x8008D634u,0u,0x8008D64Cu,0x8008D664u,0x8008D680u,0x8008D698u,0x8008D6ACu,0x8008D6C4u,0x8008D6D4u,0x8008D6E4u};
-    return ob_front_8009465C(messages[action],112u,91u,15u,8u,0u);
-}
-
 uint32 ob_front_800994B0(uint32 player,uint32 unused_a1,uint32 locked,uint32 selected)
 {
     FUNCTION_MARKER(0x800994B0u,"FRONT.BIN");
@@ -465,4 +329,3 @@ uint32 ob_front_8008F7F0(uint32 menu,uint32 item)
         result=sub_80021460(0x8006B364u+i*4u,0u,0u,32u,32u,idle_geometry[i][0],idle_geometry[i][1],0u);
     return result;
 }
-

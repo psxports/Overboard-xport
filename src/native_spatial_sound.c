@@ -1,107 +1,155 @@
+#include "fixed_angles.h"
+#include "game_camera.h"
+#include "session.h"
+#include "sound.h"
 #include "psx.h"
 #include "draft_signatures.h"
 #include "game_signatures.h"
 #include "native_extra_signatures.h"
 
-void ob_main_80011E20(uint32 voice, uint32 node, uint32 volume, uint32 time)
+uint32 sound_stop_voice(uint32 voice)
 {
-    FUNCTION_MARKER(0x80011E20u, "SLES_008.65");
-    if ((sint32)voice < 0) return;
-    uint32 position = sub_80045464(node, time);
-    uint32 distance = ob_game_80094524(position);
-    uint32 level = 0u;
-    if (distance < 20000u)
+    FUNCTION_MARKER(0x8001195Cu, "SLES_008.65");
+    return voice != UINT32_MAX ? sound_stop(voice) : UINT32_MAX;
+}
+
+uint32 sound_stop_voice_masked(uint32 voice, uint32 mask)
+{
+    return voice != UINT32_MAX ? sound_stop_with_mask(voice, mask) : UINT32_MAX;
+}
+
+uint32 sound_play_resource(uint32 handle, uint32 level, uint32 pan, uint32 separation, uint32 pitch, uint32 flags, uint32 tracked)
+{
+    FUNCTION_MARKER(0x80011984u, "SLES_008.65");
+    sint32 resource = (sint32)r_u32(handle) / 4;
+    uint32 product = level * sound_settings.volume_scale;
+    if ((sint32)product < 0)
+        product += 255u;
+    uint32 volume = (uint32)((sint32)product >> 8) & 255u;
+    if (resource < 0)
     {
-        uint32 attenuation = ((20000u - distance) * 255u) / 20000u;
-        level = (uint32)((sint32)(attenuation * volume) >> 8);
-        uint32 pan = ob_game_8009459C(position);
-        uint32 separation = r_u32(0x80065B70u) != 0u ? ob_game_8009464C(position) : 15u;
-        sub_80011DA0((sint32)voice, pan);
-        sub_80011DC0(voice, separation);
+        /* TODO: Original negative-resource return is unspecified; native ABI chooses the negative ID, without original-value equivalence */
+        return (uint32)resource;
     }
-    sub_80011DE0(voice, (sint32)level);
+    if (tracked)
+        return (uint32)sound_play_tracked(resource, volume, (sint32)(pan & 255u),
+            (sint32)(separation & 255u), (sint32)pitch, (sint32)flags);
+    sound_play_once((uint32)resource, volume, pan & 255u, separation & 255u, pitch, flags);
+    return 0xFFFFFFFFu;
 }
 
-uint32 ob_main_80028784(uint32 first, uint32 second)
+uint32 sound_adjust_pitch(uint32 voice, uint32 pitch)
 {
-    FUNCTION_MARKER(0x80028784u, "SLES_008.65");
-    uint32 x1 = (uint32)(sint32)(sint16)r_u16(first);
-    uint32 x2 = (uint32)(sint32)(sint16)r_u16(second);
-    uint32 sum = x1 * x2;
-    uint32 y1 = (uint32)(sint32)(sint16)r_u16(first + 2u);
-    uint32 y2 = (uint32)(sint32)(sint16)r_u16(second + 2u);
-    uint32 y_product = y1 * y2;
-    uint32 z1 = (uint32)(sint32)(sint16)r_u16(first + 4u);
-    uint32 z2 = (uint32)(sint32)(sint16)r_u16(second + 4u);
-    sum += y_product;
-    sum += z1 * z2;
-    return (uint32)((sint32)(sum << 2) >> 16);
+    FUNCTION_MARKER(0x80011D80, "SLES_008.65");
+    return sound_set_pitch(voice, pitch);
 }
 
-uint32 ob_game_80094524(uint32 position)
+static sint32 sound_adjust_pan(sint32 voice, uint32 pan)
+{
+    FUNCTION_MARKER(0x80011DA0u, "SLES_008.65");
+    return sound_set_pan((uint32)voice, (sint32)(pan & 255u));
+}
+
+static uint32 sound_adjust_separation(uint32 voice, uint32 separation)
+{
+    FUNCTION_MARKER(0x80011DC0u, "SLES_008.65");
+    return sound_set_separation(voice, separation & 255u);
+}
+
+static uint32 sound_apply_volume_product(uint32 voice, uint32 product_low)
+{
+    FUNCTION_MARKER(0x80011DF0u, "SLES_008.65");
+    if ((sint32)product_low < 0) product_low += 255u;
+    return sound_set_volume(voice, (product_low >> 8) & 255u);
+}
+
+sint32 sound_adjust_volume(uint32 voice, sint32 multiplier)
+{
+    FUNCTION_MARKER(0x80011DE0u, "SLES_008.65");
+    uint32 product_low = (uint32)multiplier * sound_settings.volume_scale;
+    return (sint32)sound_apply_volume_product(voice, product_low);
+}
+
+static uint32 sound_distance(SCENE_POSITION position)
 {
     FUNCTION_MARKER(0x80094524u, "GAME.BIN");
-    uint32 dx = (uint32)((sint32)(r_u32(position) - r_u32(0x800C4CD0u)) >> 8);
+    uint32 dx = (uint32)((sint32)(position.x - game_camera.target_x) >> 8);
     uint32 x_squared = dx * dx;
-    uint32 dz = (uint32)((sint32)(r_u32(position + 8u) - r_u32(0x800C4CD8u)) >> 8);
+    uint32 dz = (uint32)((sint32)(position.z - game_camera.target_z) >> 8);
     uint32 squared = x_squared + dz * dz;
     if ((sint32)squared > 65535) return 0xFFFFFFFFu;
-    return (sub_8002B868(squared) & 65535u) << 8;
+    return (refined_sqrt(squared) & 65535u) << 8;
 }
 
-static uint32 ob_sound_direction_level(uint32 position, uint32 direction, sint32 divisor)
+static uint32 ob_sound_direction_level(SCENE_POSITION position, uint32 direction, sint32 divisor)
 {
-    uint32 vector = ob_draft_scratch_acquire(12u);
-    uint32 compact = ob_draft_scratch_acquire(8u);
-    w_u32(vector, r_u32(position) - r_u32(0x800C4CD0u));
-    w_u32(vector + 4u, r_u32(position + 4u) - r_u32(0x800C4CD4u));
-    w_u32(vector + 8u, r_u32(position + 8u) - r_u32(0x800C4CD8u));
-    sub_80029290(vector, compact);
-    uint32 value = ob_main_80028784(direction, compact);
-    sint32 level = (sint16)value / divisor + 16;
+    SHORT_VECTOR compact;
+    vector_direction_q14(position.x - game_camera.target_x,
+        position.y - game_camera.target_y, position.z - game_camera.target_z, &compact);
+    SHORT_VECTOR axis = {r_s16(direction), r_s16(direction + 2u), r_s16(direction + 4u)};
+    sint32 level = short_dot_q14(axis, compact) / divisor + 16;
     if (level < 0) level = 0;
     if (level >= 31) level = 30;
-    ob_draft_scratch_release(compact);
-    ob_draft_scratch_release(vector);
     return (uint32)level;
 }
 
-uint32 ob_game_8009459C(uint32 position)
+static uint32 sound_pan(SCENE_POSITION position)
 {
     FUNCTION_MARKER(0x8009459Cu, "GAME.BIN");
     return ob_sound_direction_level(position, 0x800D64A0u, 512);
 }
 
-uint32 ob_game_8009464C(uint32 position)
+static uint32 sound_separation(SCENE_POSITION position)
 {
     FUNCTION_MARKER(0x8009464Cu, "GAME.BIN");
     return ob_sound_direction_level(position, 0x800D64ACu, 1024);
 }
 
-uint32 ob_main_80011A24(uint32 sound, uint32 volume, uint32 pitch, uint32 node, uint32 time, uint32 flags)
+void sound_update_at_node(uint32 voice, uint32 node, uint32 volume, uint32 time)
+{
+    FUNCTION_MARKER(0x80011E20u, "SLES_008.65");
+    if ((sint32)voice < 0) return;
+    SCENE_POSITION position = node_world_position(node, time);
+    uint32 distance = sound_distance(position);
+    uint32 level = 0u;
+    if (distance < 20000u)
+    {
+        uint32 attenuation = ((20000u - distance) * 255u) / 20000u;
+        level = (uint32)((sint32)(attenuation * volume) >> 8);
+        uint32 pan = sound_pan(position);
+        uint32 separation = sound_settings.spatial_separation ? sound_separation(position) : 15u;
+        sound_adjust_pan((sint32)voice, pan);
+        sound_adjust_separation(voice, separation);
+    }
+    sound_adjust_volume(voice, (sint32)level);
+}
+
+uint32 sound_play_at_node(uint32 sound, uint32 volume, uint32 pitch, uint32 node, uint32 time, uint32 flags)
 {
     FUNCTION_MARKER(0x80011A24u, "SLES_008.65");
     sint32 index = (sint32)r_u32(sound) / 4;
     if (index < 0) return 0xFFFFFFFFu;
-    uint32 position = sub_80045464(node, time);
-    uint32 distance = ob_game_80094524(position);
-    if (r_u8(0x8006C231u) < 20u && distance >= 20000u)
+    SCENE_POSITION position = node_world_position(node, time);
+    uint32 distance = sound_distance(position);
+    if (game_session.level < 20u && distance >= 20000u)
     {
         distance = 20000u;
         if ((flags & 1u) == 0u) return 0u;
     }
-    uint32 stamp_address = 0x8008C718u + (uint32)index * 4u;
-    uint32 previous = r_u32(stamp_address);
+    static uint32 last_played[128];
+    XASSERT(index < 128);
+    if (index >= 128) return UINT32_MAX;
+    uint32 previous = last_played[index];
     if (previous != 0xFFFFFFFFu && (flags & 3u) == 0u && (sint32)time >= (sint32)previous)
         if ((sint32)(time - previous) < 100) return 0xFFFFFFFFu;
-    w_u32(stamp_address, time);
+    last_played[index] = time;
     uint32 level = volume;
-    if (r_u8(0x8006C231u) < 20u)
+    if (game_session.level < 20u)
     {
         uint32 attenuation = ((20000u - distance) * 255u) / 20000u;
         level = (uint32)((sint32)(attenuation * volume) / 256);
     }
-    uint32 pan = ob_game_8009459C(position);
-    uint32 separation = r_u32(0x80065B70u) != 0u ? ob_game_8009464C(position) : 15u;
-    return sub_80011984(sound, level, pan, separation, pitch, 4u, flags & 1u);
+    uint32 pan = sound_pan(position);
+    uint32 separation = sound_settings.spatial_separation ? sound_separation(position) : 15u;
+    return sound_play_resource(sound, level, pan, separation, pitch, 4u, flags & 1u);
 }

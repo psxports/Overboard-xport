@@ -1,3 +1,9 @@
+#include "actor_slots.h"
+#include "frame.h"
+#include "scene_matrices.h"
+#include "world_grid.h"
+#include "session.h"
+#include "fixed_angles.h"
 #include "psx.h"
 #include "game_batch1.h"
 #include "native_runtime.h"
@@ -7,7 +13,7 @@ uint32 ob_update_player_heading_and_phase(void)
 {
     FUNCTION_MARKER(0x800159C8u, "SLES_008.65");
     uint32 index = 0u;
-    while (index < r_u8(0x8006C230u))
+    while (index < game_session.player_count)
     {
         uint32 slot = 0x8006C138u + index * 4u;
         uint32 player = r_u32(slot);
@@ -15,7 +21,7 @@ uint32 ob_update_player_heading_and_phase(void)
         {
             uint32 selector = (uint32)r_s16(player + 0x146u);
             uint32 record = r_u32(player + 0x6Cu);
-            uint32 target = r_u16(0x800CBA46u + selector * 104u);
+            uint32 target = actor_slot_at(selector)->health;
             uint32 heading = r_u16(record + 0xAEu);
             sint32 difference = (sint32)heading - (sint32)target;
             if (difference > -512 && difference < 512)
@@ -33,620 +39,14 @@ uint32 ob_update_player_heading_and_phase(void)
         }
         ++index;
     }
-    uint32 increment = (uint32)r_s16(0x8006C21Cu);
-    uint32 total = r_u32(0x800771CCu) + increment;
-    int64_t product = (int64_t)(sint32)total * INT64_C(0x45E7B273);
-    sint32 high = (sint32)((uint64_t)product >> 32);
+    uint32 increment = (uint32)level_effects.phase_step;
+    uint32 total = level_effects.phase + increment;
+    sint64 product = (sint64)(sint32)total * 0x45E7B273;
+    sint32 high = (sint32)((uint64)product >> 32);
     uint32 quotient = (uint32)(high >> 12) - (uint32)((sint32)total >> 31);
     uint32 result = quotient * 125u;
-    w_u32(0x800771CCu, total - result * 120u);
+    level_effects.phase = total - result * 120u;
     return result;
-}
-
-uint32 ob_rotate_short_pair(uint32 first, uint32 second, uint32 angle)
-{
-    FUNCTION_MARKER(0x8002E8D8u, "SLES_008.65");
-    uint32 table_offset = (((angle & 0xFFFFu) + 8u) >> 4) << 1;
-    uint32 sine = (uint32)r_s16(0x8006CB04u + table_offset);
-    uint32 x = (uint32)r_s16(first);
-    uint32 cosine = (uint32)r_s16(0x8006C304u + table_offset);
-    uint32 y = (uint32)r_s16(second);
-    uint32 rotated_first = (sine * x + cosine * y) >> 14;
-    uint32 result = (sine * y + cosine * (0u - x)) >> 14;
-    w_u16(first, rotated_first);
-    w_u16(second, result);
-    return result;
-}
-
-uint32 ob_append_fade_quad(uint32 intensity)
-{
-    FUNCTION_MARKER(0x80016C20u, "SLES_008.65");
-    uint32 limit = r_u32(0x800775BCu);
-    uint32 packet = r_u32(0x800774A8u);
-    if ((sint32)(limit - packet) < 12)
-        return 1u;
-    uint32 previous = r_u32(0x80077634u);
-    uint32 tag = r_u32(previous);
-    uint32 old_link = r_u32(previous);
-    w_u32(0x800774A8u, packet + 24u);
-    w_u32(0x80077634u, packet);
-    w_u32(previous, (tag & 0xFF000000u) | (packet & 0x00FFFFFFu));
-    w_u8(packet + 3u, 5u);
-    w_u8(packet + 7u, 0x28u);
-    uint32 command = r_u8(packet + 7u);
-    w_u8(packet + 7u, command | 2u);
-    w_u8(packet + 4u, intensity);
-    w_u8(packet + 5u, intensity);
-    w_u8(packet + 6u, intensity);
-    uint32 current = r_u32(0x80077634u);
-    w_u16(packet + 8u, 0u);
-    w_u16(packet + 10u, 0u);
-    w_u16(packet + 12u, 384u);
-    w_u16(packet + 14u, 0u);
-    w_u16(packet + 16u, 0u);
-    w_u16(packet + 18u, 256u);
-    w_u16(packet + 20u, 384u);
-    w_u16(packet + 22u, 256u);
-    uint32 result = (r_u32(current) & 0xFF000000u) | (old_link & 0x00FFFFFFu);
-    w_u32(current, result);
-    return result;
-}
-
-static uint32 ob_quad_texture_page(uint32 blend)
-{
-    uint32 graph = r_u8(0x80075BECu);
-    if (graph == 1u)
-        return (blend & 3u) << 7;
-    graph = r_u8(0x80075BECu);
-    if (graph == 2u)
-        return (blend & 3u) << 7;
-    return (blend & 3u) << 5;
-}
-
-static uint32 ob_quad_texture_window(uint32 rectangle)
-{
-    if (rectangle == 0u)
-        return 0u;
-    uint32 x = r_u8(rectangle) >> 3;
-    uint32 width = ((0u - (uint32)r_s16(rectangle + 4u)) & 255u) >> 3;
-    uint32 y = r_u8(rectangle + 2u) >> 3;
-    uint32 height = ((0u - (uint32)r_s16(rectangle + 6u)) & 255u) >> 3;
-    return 0xE2000000u | (x << 10) | (y << 15) | (height << 5) | width;
-}
-
-uint32 ob_append_draw_mode(uint32 blend)
-{
-    FUNCTION_MARKER(0x8002192Cu, "SLES_008.65");
-    uint32 rectangle = ob_draft_scratch_acquire(8u);
-    uint32 rectangle_first = r_u32(0x800107F0u);
-    uint32 rectangle_second = r_u32(0x800107F4u);
-    w_u32(rectangle, rectangle_first);
-    w_u32(rectangle + 4u, rectangle_second);
-    uint32 limit = r_u32(0x800775BCu);
-    uint32 packet = r_u32(0x800774A8u);
-    if ((sint32)(limit - packet) < 12)
-    {
-        ob_draft_scratch_release(rectangle);
-        return 1u;
-    }
-    uint32 previous = r_u32(0x80077634u);
-    uint32 old_link = r_u32(previous);
-    w_u32(0x800774A8u, packet + 12u);
-    uint32 texture_page = ob_quad_texture_page(blend) & 0xFFFFu;
-    w_u8(packet + 3u, 2u);
-    uint32 graph = r_u8(0x80075BECu);
-    uint32 mode = (graph - 1u < 2u) ? ((texture_page & 0x27FFu) | 0x1000u) : ((texture_page & 0x09FFu) | 0x0400u);
-    w_u32(packet + 4u, 0xE1000000u | mode);
-    uint32 window = ob_quad_texture_window(rectangle);
-    w_u32(packet + 8u, window);
-    uint32 current = r_u32(0x80077634u);
-    uint32 tag = r_u32(current);
-    w_u32(0x80077634u, packet);
-    w_u32(current, (tag & 0xFF000000u) | (packet & 0x00FFFFFFu));
-    uint32 result = (r_u32(packet) & 0xFF000000u) | (old_link & 0x00FFFFFFu);
-    w_u32(packet, result);
-    ob_draft_scratch_release(rectangle);
-    return result;
-}
-
-uint32 ob_append_solid_quad(uint32 x, uint32 y, uint32 width, uint32 height, uint32 red, uint32 green, uint32 blue, uint32 flags)
-{
-    FUNCTION_MARKER(0x80020A70u, "SLES_008.65");
-    uint32 limit = r_u32(0x800775BCu);
-    uint32 packet = r_u32(0x800774A8u);
-    uint32 previous = r_u32(0x80077634u);
-    uint32 old_link = r_u32(previous);
-    if ((sint32)(limit - packet) < 24)
-        return 1u;
-    w_u32(0x800774A8u, packet + 24u);
-    uint32 tag = r_u32(previous);
-    w_u32(0x80077634u, packet);
-    w_u32(previous, (tag & 0xFF000000u) | (packet & 0x00FFFFFFu));
-    ob_quad_texture_page(1u);
-    w_u8(packet + 3u, 5u);
-    w_u8(packet + 7u, 0x28u);
-    if ((flags & 1u) != 0u)
-        w_u8(packet + 7u, r_u8(packet + 7u) | 2u);
-    uint32 right = x + width;
-    w_u16(packet + 8u, x);
-    w_u16(packet + 10u, y);
-    w_u16(packet + 12u, right);
-    w_u16(packet + 14u, y);
-    w_u16(packet + 16u, x);
-    uint32 color = red;
-    w_u8(packet + 4u, color);
-    color = green;
-    w_u8(packet + 5u, color);
-    color = blue;
-    w_u8(packet + 6u, color);
-    uint32 current = r_u32(0x80077634u);
-    uint32 bottom = y + height;
-    w_u16(packet + 18u, bottom);
-    w_u16(packet + 20u, right);
-    w_u16(packet + 22u, bottom);
-    uint32 result = (r_u32(current) & 0xFF000000u) | (old_link & 0x00FFFFFFu);
-    w_u32(current, result);
-    return result;
-}
-
-uint32 ob_append_textured_vertices(uint32 descriptor, uint32 u, uint32 v, uint32 u_end, uint32 v_end, uint32 point0, uint32 point1, uint32 point2, uint32 point3, uint32 flags)
-{
-    FUNCTION_MARKER(0x80020D64u, "SLES_008.65");
-    uint32 limit = r_u32(0x800775BCu);
-    uint32 initial_packet = r_u32(0x800774A8u);
-    uint32 initial_head = r_u32(0x80077634u);
-    uint32 old_link = r_u32(initial_head);
-    if ((sint32)(limit - initial_packet) < 40)
-        return 1u;
-    uint32 packed = r_u32(descriptor);
-    uint32 palette_slot = ob_handle_slot_address(packed >> 17);
-    packed = r_u32(descriptor);
-    uint32 texture_slot = ob_handle_slot_address((packed >> 2) & 0x7FFFu);
-    uint32 texture = r_u32(texture_slot);
-    uint32 palette = r_u32(palette_slot);
-    uint32 packet = r_u32(0x800774A8u);
-    uint32 previous = r_u32(0x80077634u);
-    uint32 base_u = (texture >> 4) & 0xF0u;
-    uint32 base_v = (texture >> 8) & 0xF0u;
-    w_u32(0x800774A8u, packet + 40u);
-    uint32 tag = r_u32(previous);
-    w_u32(0x80077634u, packet);
-    w_u32(previous, (tag & 0xFF000000u) | (packet & 0x00FFFFFFu));
-    w_u8(packet + 3u, 9u);
-    w_u8(packet + 7u, 0x2Cu);
-    if ((flags & 1u) != 0u)
-        w_u8(packet + 7u, r_u8(packet + 7u) | 2u);
-    uint32 point = point0;
-    uint32 coordinate = r_u16(point);
-    w_u16(packet + 8u, coordinate);
-    coordinate = r_u16(point + 2u);
-    w_u16(packet + 10u, coordinate);
-    point = point1;
-    coordinate = r_u16(point);
-    w_u16(packet + 16u, coordinate);
-    coordinate = r_u16(point + 2u);
-    w_u16(packet + 18u, coordinate);
-    point = point3;
-    coordinate = r_u16(point);
-    w_u16(packet + 24u, coordinate);
-    coordinate = r_u16(point + 2u);
-    w_u16(packet + 26u, coordinate);
-    point = point2;
-    coordinate = r_u16(point);
-    w_u16(packet + 32u, coordinate);
-    coordinate = r_u16(point + 2u);
-    w_u8(packet + 4u, 128u);
-    w_u8(packet + 5u, 128u);
-    w_u8(packet + 6u, 128u);
-    w_u16(packet + 34u, coordinate);
-    uint32 left;
-    uint32 right;
-    uint32 top;
-    uint32 bottom;
-    if ((texture & 4u) == 0u)
-    {
-        left = base_u + u;
-        top = base_v + v;
-        right = base_u + u_end;
-        w_u8(packet + 12u, left);
-        w_u8(packet + 13u, top);
-        w_u8(packet + 20u, right);
-        w_u8(packet + 21u, top);
-        w_u8(packet + 28u, left);
-        bottom = base_v + v_end;
-    }
-    else
-    {
-        left = base_u + v;
-        top = base_v + u;
-        w_u8(packet + 12u, left);
-        w_u8(packet + 13u, top);
-        right = base_u + v_end;
-        w_u8(packet + 21u, top);
-        bottom = base_v + u_end;
-        w_u8(packet + 20u, right);
-        w_u8(packet + 28u, left);
-    }
-    w_u8(packet + 29u, bottom);
-    w_u8(packet + 36u, right);
-    w_u8(packet + 37u, bottom);
-    uint32 current = r_u32(0x80077634u);
-    w_u16(packet + 14u, palette >> 2);
-    w_u16(packet + 22u, texture >> 16);
-    uint32 result = (r_u32(current) & 0xFF000000u) | (old_link & 0x00FFFFFFu);
-    w_u32(current, result);
-    return result;
-}
-
-static uint32 ob_texture_quad_flags(uint32 texture, uint32 flags)
-{
-    if ((texture & 4u) != 0u)
-    {
-        if ((flags & 0x38u) == 0u)
-            flags |= 8u;
-        else if ((flags & 8u) != 0u)
-            flags ^= 0x18u;
-        else if ((flags & 0x10u) != 0u)
-            flags ^= 0x30u;
-        else
-            flags ^= 0x20u;
-        flags ^= 4u;
-    }
-    return flags;
-}
-
-uint32 ob_append_textured_glyph(uint32 descriptor, uint32 u, uint32 v, uint32 width, uint32 height, uint32 x, uint32 y, uint32 flags)
-{
-    FUNCTION_MARKER(0x80020450u, "SLES_008.65");
-    uint32 limit = r_u32(0x800775BCu);
-    uint32 packet = r_u32(0x800774A8u);
-    uint32 head = r_u32(0x80077634u);
-    uint32 old_link = r_u32(head);
-    if ((sint32)(limit - packet) < 40)
-        return 1u;
-    uint32 packed = r_u32(descriptor);
-    uint32 palette_slot = ob_handle_slot_address(packed >> 17);
-    packed = r_u32(descriptor);
-    uint32 texture_slot = ob_handle_slot_address((packed >> 2) & 0x7FFFu);
-    uint32 texture = r_u32(texture_slot);
-    uint32 palette = r_u32(palette_slot);
-    packet = r_u32(0x800774A8u);
-    head = r_u32(0x80077634u);
-    w_u32(0x800774A8u, packet + 40u);
-    w_u32(0x80077634u, packet);
-    w_u32(head, (r_u32(head) & 0xFF000000u) | (packet & 0x00FFFFFFu));
-    w_u8(packet + 3u, 9u);
-    w_u8(packet + 7u, 0x2Cu | ((flags & 1u) ? 2u : 0u));
-    flags = ob_texture_quad_flags(texture, flags);
-    uint32 left_u = (texture >> 4) & 0xF0u;
-    uint32 top_v = (texture >> 8) & 0xF0u;
-    uint32 right_u, bottom_v;
-    uint32 right_x = x + width;
-    uint32 bottom_y = y + height;
-    uint32 xs[4], ys[4];
-    if ((flags & 0x38u) == 0u)
-    {
-        left_u += u; top_v += v;
-        right_u = left_u + width; bottom_v = top_v + height;
-        xs[0]=x; xs[1]=right_x; xs[2]=x; xs[3]=right_x;
-        ys[0]=y; ys[1]=y; ys[2]=bottom_y; ys[3]=bottom_y;
-    }
-    else if ((flags & 8u) != 0u)
-    {
-        left_u += v; top_v += u;
-        right_u = left_u + height; bottom_v = top_v + width;
-        xs[0]=right_x; xs[1]=right_x; xs[2]=x; xs[3]=x;
-        ys[0]=y; ys[1]=bottom_y; ys[2]=y; ys[3]=bottom_y;
-    }
-    else if ((flags & 0x10u) != 0u)
-    {
-        left_u += u; top_v += v;
-        right_u = left_u + width; bottom_v = top_v + height;
-        xs[0]=right_x; xs[1]=x; xs[2]=right_x; xs[3]=x;
-        ys[0]=bottom_y; ys[1]=bottom_y; ys[2]=y; ys[3]=y;
-    }
-    else
-    {
-        left_u += v; top_v += u;
-        right_u = left_u + height; bottom_v = top_v + width;
-        xs[0]=x; xs[1]=x; xs[2]=right_x; xs[3]=right_x;
-        ys[0]=bottom_y; ys[1]=y; ys[2]=bottom_y; ys[3]=y;
-    }
-    for (uint32 i=0u; i<4u; ++i)
-    {
-        w_u16(packet + 8u + i*8u, xs[i]);
-        w_u16(packet + 10u + i*8u, ys[i]);
-    }
-    w_u8(packet+4u,128u); w_u8(packet+5u,128u); w_u8(packet+6u,128u);
-    if (flags & 2u) { uint32 swap=left_u; left_u=right_u; right_u=swap; }
-    if (flags & 4u) { uint32 swap=top_v; top_v=bottom_v; bottom_v=swap; }
-    w_u8(packet+12u,left_u); w_u8(packet+13u,top_v);
-    w_u8(packet+20u,right_u); w_u8(packet+21u,top_v);
-    w_u8(packet+28u,left_u); w_u8(packet+29u,bottom_v);
-    w_u8(packet+36u,right_u); w_u8(packet+37u,bottom_v);
-    w_u16(packet+14u,palette>>2); w_u16(packet+22u,texture>>16);
-    uint32 current = r_u32(0x80077634u);
-    uint32 result = (r_u32(current) & 0xFF000000u) | (old_link & 0x00FFFFFFu);
-    w_u32(current,result);
-    return result;
-}
-
-void ob_append_text_glyphs(uint32 string, uint32 x, uint32 y)
-{
-    FUNCTION_MARKER(0x80013908u, "SLES_008.65");
-    uint32 character;
-    while ((character = r_u8(string)) != 0u)
-    {
-        if (((character - 97u) & 255u) < 26u)
-            character = (character - 32u) & 255u;
-        if (character == 32u)
-            x += 9u;
-        else
-        {
-            uint32 index = 0u;
-            uint32 entry;
-            while ((entry = r_u8(0x80065D4Cu + index)) != 0u && entry != character)
-                ++index;
-            if (entry != 0u)
-            {
-                uint32 column = (index % 7u) * 9u;
-                uint32 row = (index / 7u) * 9u;
-                ob_append_textured_glyph(0x8006664Cu,column+1u,row+1u,8u,8u,x,y,0u);
-                x += 9u;
-            }
-        }
-        ++string;
-    }
-}
-
-uint32 ob_append_textured_rectangle(uint32 descriptor, uint32 u, uint32 v, uint32 texture_width, uint32 texture_height, uint32 position_x, uint32 position_y, uint32 screen_width, uint32 screen_height, uint32 flags)
-{
-    FUNCTION_MARKER(0x80020FD4u, "SLES_008.65");
-    uint32 limit = r_u32(0x800775BCu);
-    uint32 initial_packet = r_u32(0x800774A8u);
-    uint32 initial_head = r_u32(0x80077634u);
-    uint32 old_link = r_u32(initial_head);
-    if ((sint32)(limit - initial_packet) < 40)
-        return 1u;
-    uint32 packed = r_u32(descriptor);
-    uint32 palette_slot = ob_handle_slot_address(packed >> 17);
-    packed = r_u32(descriptor);
-    uint32 texture_slot = ob_handle_slot_address((packed >> 2) & 0x7FFFu);
-    uint32 texture = r_u32(texture_slot);
-    uint32 packet = r_u32(0x800774A8u);
-    uint32 previous = r_u32(0x80077634u);
-    uint32 base_u = (texture >> 4) & 0xF0u;
-    uint32 base_v = (texture >> 8) & 0xF0u;
-    uint32 palette = r_u32(palette_slot);
-    w_u32(0x800774A8u, packet + 40u);
-    uint32 tag = r_u32(previous);
-    w_u32(0x80077634u, packet);
-    w_u32(previous, (tag & 0xFF000000u) | (packet & 0x00FFFFFFu));
-    w_u8(packet + 3u, 9u);
-    w_u8(packet + 7u, 0x2Cu);
-    if ((flags & 1u) != 0u)
-        w_u8(packet + 7u, r_u8(packet + 7u) | 2u);
-    flags = ob_texture_quad_flags(texture, flags);
-    uint32 width;
-    uint32 left_u;
-    uint32 right_u;
-    uint32 top_v;
-    uint32 bottom_v;
-    uint32 x;
-    uint32 y;
-    uint32 right_x;
-    uint32 bottom_y;
-    uint32 height;
-    if ((flags & 0x38u) == 0u)
-    {
-        width = texture_width;
-        left_u = base_u + u;
-        right_u = left_u + width;
-        height = texture_height;
-        top_v = base_v + v;
-        bottom_v = top_v + height;
-        x = (uint16)position_x;
-        w_u16(packet + 8u, x);
-        y = (uint16)position_y;
-        w_u16(packet + 10u, y);
-        x = position_x;
-        width = screen_width;
-        right_x = x + width;
-        w_u16(packet + 16u, right_x);
-        y = (uint16)position_y;
-        w_u16(packet + 18u, y);
-        x = (uint16)position_x;
-        w_u16(packet + 24u, x);
-        y = position_y;
-        height = screen_height;
-        bottom_y = y + height;
-        w_u16(packet + 26u, bottom_y);
-        w_u16(packet + 32u, right_x);
-        w_u16(packet + 34u, bottom_y);
-    }
-    else if ((flags & 8u) != 0u)
-    {
-        height = texture_height;
-        left_u = base_u + v;
-        right_u = left_u + height;
-        width = texture_width;
-        top_v = base_v + u;
-        bottom_v = top_v + width;
-        x = position_x;
-        width = screen_width;
-        right_x = x + width;
-        w_u16(packet + 8u, right_x);
-        y = (uint16)position_y;
-        w_u16(packet + 16u, right_x);
-        w_u16(packet + 10u, y);
-        y = position_y;
-        height = screen_height;
-        bottom_y = y + height;
-        w_u16(packet + 18u, bottom_y);
-        x = (uint16)position_x;
-        w_u16(packet + 24u, x);
-        y = (uint16)position_y;
-        w_u16(packet + 32u, x);
-        w_u16(packet + 34u, bottom_y);
-        w_u16(packet + 26u, y);
-    }
-    else if ((flags & 0x10u) != 0u)
-    {
-        width = texture_width;
-        left_u = base_u + u;
-        right_u = left_u + width;
-        height = texture_height;
-        top_v = base_v + v;
-        bottom_v = top_v + height;
-        x = position_x;
-        width = screen_width;
-        right_x = x + width;
-        w_u16(packet + 8u, right_x);
-        y = position_y;
-        height = screen_height;
-        bottom_y = y + height;
-        w_u16(packet + 10u, bottom_y);
-        x = (uint16)position_x;
-        w_u16(packet + 18u, bottom_y);
-        w_u16(packet + 24u, right_x);
-        w_u16(packet + 16u, x);
-        y = (uint16)position_y;
-        w_u16(packet + 32u, x);
-        w_u16(packet + 26u, y);
-        w_u16(packet + 34u, y);
-    }
-    else
-    {
-        height = texture_height;
-        left_u = base_u + v;
-        right_u = left_u + height;
-        width = texture_width;
-        top_v = base_v + u;
-        bottom_v = top_v + width;
-        x = (uint16)position_x;
-        w_u16(packet + 8u, x);
-        y = position_y;
-        height = screen_height;
-        bottom_y = y + height;
-        w_u16(packet + 10u, bottom_y);
-        x = (uint16)position_x;
-        w_u16(packet + 16u, x);
-        y = (uint16)position_y;
-        w_u16(packet + 18u, y);
-        x = position_x;
-        width = screen_width;
-        right_x = x + width;
-        w_u16(packet + 24u, right_x);
-        w_u16(packet + 26u, bottom_y);
-        w_u16(packet + 32u, right_x);
-        w_u16(packet + 34u, y);
-    }
-    w_u8(packet + 4u, 128u);
-    w_u8(packet + 5u, 128u);
-    w_u8(packet + 6u, 128u);
-    if ((flags & 2u) != 0u)
-    {
-        uint32 swap = left_u;
-        left_u = right_u;
-        right_u = swap;
-    }
-    if ((flags & 4u) != 0u)
-    {
-        uint32 swap = top_v;
-        top_v = bottom_v;
-        bottom_v = swap;
-    }
-    w_u8(packet + 12u, left_u);
-    w_u8(packet + 13u, top_v);
-    w_u8(packet + 20u, right_u);
-    w_u8(packet + 21u, top_v);
-    w_u8(packet + 28u, left_u);
-    w_u8(packet + 29u, bottom_v);
-    w_u8(packet + 36u, right_u);
-    w_u8(packet + 37u, bottom_v);
-    uint32 current = r_u32(0x80077634u);
-    w_u16(packet + 14u, palette >> 2);
-    uint32 page = texture >> 16;
-    w_u16(packet + 22u, page);
-    tag = r_u32(current);
-    uint32 result = (tag & 0xFF000000u) | (old_link & 0x00FFFFFFu);
-    w_u32(current, result);
-    return result;
-}
-
-uint32 ob_append_colored_texture_quad(uint32 descriptor, uint32 u, uint32 v, uint32 width, uint32 height, uint32 x, uint32 y, uint32 flags, uint32 red, uint32 green, uint32 blue)
-{
-    FUNCTION_MARKER(0x80020864u, "SLES_008.65");
-    uint32 limit = r_u32(0x800775BCu);
-    uint32 initial_packet = r_u32(0x800774A8u);
-    uint32 initial_head = r_u32(0x80077634u);
-    uint32 old_link = r_u32(initial_head);
-    if ((sint32)(limit - initial_packet) < 40)
-        return 1u;
-    uint32 packed = r_u32(descriptor);
-    uint32 palette_slot = ob_handle_slot_address(packed >> 17);
-    packed = r_u32(descriptor);
-    uint32 texture_slot = ob_handle_slot_address((packed >> 2) & 0x7FFFu);
-    uint32 texture = r_u32(texture_slot);
-    uint32 palette = r_u32(palette_slot);
-    uint32 packet = r_u32(0x800774A8u);
-    uint32 previous = r_u32(0x80077634u);
-    uint32 base_u = (texture >> 4) & 0xF0u;
-    uint32 base_v = texture >> 8;
-    w_u32(0x800774A8u, packet + 40u);
-    uint32 tag = r_u32(previous);
-    uint32 page = texture >> 16;
-    w_u32(0x80077634u, packet);
-    w_u32(previous, (tag & 0xFF000000u) | (packet & 0x00FFFFFFu));
-    w_u8(packet + 3u, 9u);
-    w_u8(packet + 7u, 0x2Cu);
-    base_v &= 0xF0u;
-    if ((flags & 1u) != 0u)
-        w_u8(packet + 7u, r_u8(packet + 7u) | 2u);
-    uint32 left_u = base_u + u;
-    uint32 right_x = x + width;
-    uint32 top_v = base_v + v;
-    uint32 right_u = left_u + width;
-    uint32 bottom_v = top_v + height;
-    uint32 color = red;
-    w_u8(packet + 4u, color);
-    color = green;
-    w_u8(packet + 5u, color);
-    color = blue;
-    w_u16(packet + 8u, x);
-    w_u16(packet + 10u, y);
-    w_u16(packet + 16u, right_x);
-    w_u16(packet + 18u, y);
-    w_u16(packet + 24u, x);
-    w_u8(packet + 6u, color);
-    uint32 bottom_y = y + height;
-    w_u16(packet + 26u, bottom_y);
-    w_u16(packet + 32u, right_x);
-    w_u16(packet + 34u, bottom_y);
-    w_u8(packet + 12u, left_u);
-    w_u8(packet + 13u, top_v);
-    w_u8(packet + 20u, right_u);
-    w_u8(packet + 21u, top_v);
-    w_u8(packet + 28u, left_u);
-    w_u8(packet + 29u, bottom_v);
-    w_u8(packet + 36u, right_u);
-    w_u8(packet + 37u, bottom_v);
-    uint32 current = r_u32(0x80077634u);
-    w_u16(packet + 14u, palette >> 2);
-    w_u16(packet + 22u, page);
-    tag = r_u32(current) & 0xFF000000u;
-    uint32 result = tag | (old_link & 0x00FFFFFFu);
-    w_u32(current, result);
-    return result;
-}
-
-uint32 ob_append_colored_texture_scaled(uint32 descriptor, uint32 u, uint32 v, uint32 width,
-    uint32 height, uint32 x, uint32 y, uint32 scaled_width, uint32 scaled_height,
-    uint32 flags, uint32 red, uint32 green, uint32 blue)
-{
-    FUNCTION_MARKER(0x8002140Cu, "SLES_008.65");
-    return ob_append_colored_texture_quad(descriptor, u, v, width, height, x, y,
-        flags, red, green, blue);
 }
 
 uint32 ob_classify_matrix_direction(uint32 matrix)
@@ -666,60 +66,6 @@ uint32 ob_classify_matrix_direction(uint32 matrix)
     return result;
 }
 
-uint32 ob_build_three_axis_codes(uint32 primary, uint32 secondary, uint32 table, uint32 position, uint32 limit)
-{
-    FUNCTION_MARKER(0x8004CF28u, "SLES_008.65");
-    uint32 phase = ((uint32)((sint32)position >> 2)) & 3u;
-    uint32 coarse = (uint32)((sint32)position >> 4);
-    uint32 fine = position & 3u;
-    uint32 end = table + 3u;
-    do
-    {
-        sint32 entry = r_s8(table);
-        if (entry != -128)
-        {
-            uint32 coordinate = coarse + (uint32)entry;
-            uint32 override = r_u32(0x80077320u);
-            if (override != 0u || ((sint32)coordinate < (sint32)limit && (sint32)coordinate >= 0))
-            {
-                w_u8(primary, coordinate);
-                entry = r_s8(table);
-                ++primary;
-                if (entry == -1 || entry == 1)
-                {
-                    uint32 code = entry == -1 ? 3u : 0u;
-                    w_u8(primary, code);
-                    ++primary;
-                    w_u8(secondary, code);
-                    ++secondary;
-                    w_u8(secondary, code);
-                    ++secondary;
-                    w_u8(secondary, code);
-                    ++secondary;
-                    w_u8(secondary, code);
-                    ++secondary;
-                }
-                else if (entry == 0)
-                {
-                    w_u8(primary, phase);
-                    ++primary;
-                    w_u8(secondary, fine);
-                    ++secondary;
-                    w_u8(secondary, (phase & 1u) != 0u ? 3u : 0u);
-                    ++secondary;
-                    w_u8(secondary, phase >= 2u ? 3u : 0u);
-                    ++secondary;
-                    w_u8(secondary, phase >= 2u ? 3u : 0u);
-                    ++secondary;
-                }
-            }
-        }
-        ++table;
-    } while ((sint32)table < (sint32)end);
-    w_u8(primary, 0xFFu);
-    return 0xFFFFFFFFu;
-}
-
 uint32 ob_append_three_digit_indicator(uint32 value, uint32 x, uint32 y)
 {
     FUNCTION_MARKER(0x80013C00u, "SLES_008.65");
@@ -736,7 +82,7 @@ uint32 ob_append_three_digit_indicator(uint32 value, uint32 x, uint32 y)
             row = 6u;
         }
         uint32 u = digit * 5u;
-        uint32 scale = r_u32(0x8006C174u);
+        const uint32 scale = HUD_SCALE;
         uint32 geometry_width = scale * 5u;
         uint32 geometry_height = scale * 6u;
         if (colored != 0u)
@@ -745,32 +91,11 @@ uint32 ob_append_three_digit_indicator(uint32 value, uint32 x, uint32 y)
         else
             ob_append_textured_rectangle(0x80066650u, u, row, 5u, 6u,
                 x, y, geometry_width, geometry_height, 0u);
-        scale = r_u32(0x8006C174u);
         ++count;
         x -= scale * 5u;
         value = quotient;
     } while (count < 3u);
     return count < 3u;
-}
-
-uint32 ob_build_view_axis_codes(void)
-{
-    FUNCTION_MARKER(0x8004D0F8u, "SLES_008.65");
-    sint32 height = r_s16(0x800C4CF0u);
-    uint32 row = r_u8(0x80077425u);
-    if (height >= 0x2C01)
-        row += 2u;
-    uint32 graph = r_u8(0x80077654u);
-    uint32 table = 0x800736ECu + graph * 3u;
-    uint32 dimensions = r_u32(0x80077644u);
-    uint32 column = r_u8(0x80077424u);
-    uint32 limit = (uint32)r_s16(dimensions + 4u);
-    ob_build_three_axis_codes(0x80077430u, 0x80084AA8u, table, column, limit);
-    graph = r_u8(0x80077654u);
-    dimensions = r_u32(0x80077644u);
-    limit = (uint32)r_s16(dimensions + 6u);
-    table = 0x800736F8u + graph * 3u;
-    return ob_build_three_axis_codes(0x80077438u, 0x80084AB8u, table, row, limit);
 }
 
 static uint32 ob_hud_round_product(uint32 coefficient, uint32 factor, uint32 scale)
@@ -790,9 +115,8 @@ uint32 ob_append_player_hud(uint32 player_index)
     if (player == 0u)
         return 0u;
     uint32 record = r_u32(player + 108u);
-    uint32 scale = r_u32(0x8006C174u);
+    const uint32 scale = HUD_SCALE;
     ob_append_textured_rectangle(0x800666A8u,0u,0u,63u,31u,12u,20u,scale*63u,scale*31u,0u);
-    scale = r_u32(0x8006C174u);
     ob_append_textured_rectangle(0x800666ACu,0u,0u,63u,31u,12u,20u+scale*31u,scale*63u,scale*31u,0u);
     player = r_u32(player_slot);
     uint32 selection = r_u32(player + 120u);
@@ -822,7 +146,6 @@ uint32 ob_append_player_hud(uint32 player_index)
                 w_u8(indicator + 143u, (uint32)flash - 10u);
             }
             uint32 offset_x = (uint32)r_s8(0x800C5EEEu + i * 4u);
-            scale = r_u32(0x8006C174u);
             uint32 offset_y = (uint32)r_s8(0x800C5EEFu + i * 4u);
             uint32 descriptor = r_u32(0x80065CC4u + i * 4u);
             ob_draft_unresolved_call(0x8002140Cu, 13u, descriptor, 0u, 0u, 15u,
@@ -831,7 +154,6 @@ uint32 ob_append_player_hud(uint32 player_index)
         }
         ++i;
     } while (i < 8u);
-    scale = r_u32(0x8006C174u);
     uint32 selected_axis = (uint32)r_s8(0x800C5EEDu + selected * 4u);
     uint32 number = (uint32)r_s16(record + selected_axis * 2u + 120u);
     ob_draft_unresolved_call(0x80013C00u, 3u, number, 12u + scale * 33u, 20u + scale * 27u);
@@ -839,13 +161,12 @@ uint32 ob_append_player_hud(uint32 player_index)
     uint32 wide = ((angle + 0x2200u) & 0x3C00u) == 0u;
     uint32 primary_angle = wide != 0u ? 0x2000u - angle : 0xFFFFFFF0u - angle;
     uint32 primary_offset = (((primary_angle & 0xFFFFu) + 8u) >> 4) * 2u;
-    uint32 coefficient_x = (uint32)r_s16(0x8006CB04u + primary_offset);
-    scale = r_u32(0x8006C174u);
+    uint32 coefficient_x = (uint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + primary_offset / 2];
     uint32 secondary_offset = ((((angle - 0x3C00u) & 0xFFFFu) + 8u) >> 4) * 2u;
-    uint32 secondary_x = r_u16(0x8006CB04u + secondary_offset);
-    uint32 secondary_y = r_u16(0x8006C304u + secondary_offset);
+    uint32 secondary_x = (uint16)angle_sine_q14[ANGLE_QUARTER_SAMPLES + secondary_offset / 2];
+    uint32 secondary_y = (uint16)angle_sine_q14[secondary_offset / 2];
     uint32 primary_x = ob_hud_round_product(coefficient_x, wide != 0u ? 29u : 25u, scale);
-    uint32 coefficient_y = (uint32)r_s16(0x8006C304u + primary_offset);
+    uint32 coefficient_y = (uint32)angle_sine_q14[primary_offset / 2];
     uint32 primary_y = ob_hud_round_product(coefficient_y, wide != 0u ? 29u : 25u, scale);
     uint32 factor = wide != 0u ? 48u : 39u;
     uint32 extension_x = ob_hud_round_product((uint32)(sint16)secondary_x, factor, scale);
@@ -904,7 +225,6 @@ uint32 ob_append_player_hud(uint32 player_index)
     do
     {
         uint32 offset_x = (uint32)r_s16(0x80065DB4u + i * 2u);
-        scale = r_u32(0x8006C174u);
         uint32 offset_y = (uint32)r_s16(0x80065DC0u + i * 2u);
         uint32 x = 12u + (offset_x - 17u) * scale;
         uint32 y = 20u + (offset_y - 16u) * scale;
@@ -948,13 +268,13 @@ uint32 ob_border_cell_blocked(uint32 packed, uint32 position, uint32 radius)
     uint32 x = r_u32(position);
     uint32 vertical_product = second * extent;
     uint32 z = r_u32(position + 8u);
-    uint32 view_x = r_u32(0x800843D8u);
-    uint32 origin_x = r_u32(0x80077458u);
+    uint32 view_x = view_position.x;
+    uint32 origin_x = world_grid.origin_x;
     uint32 dx = x - view_x;
     uint32 horizontal = x + origin_x - horizontal_product;
-    uint32 view_z = r_u32(0x800843E0u);
+    uint32 view_z = view_position.z;
     uint32 dz = z - view_z;
-    uint32 origin_z = r_u32(0x80077468u);
+    uint32 origin_z = world_grid.origin_z;
     uint32 negative_z = 0u - dz;
     uint32 vertical = origin_z - z - vertical_product;
     /* Map 8004B1B0..8004B1DC */
@@ -986,7 +306,7 @@ uint32 ob_border_cell_blocked(uint32 packed, uint32 position, uint32 radius)
     /* Map 8004B22C..8004B25C */
     uint32 from = 3u;
     uint32 to = 3u;
-    uint32 unit = r_u32(0x80077488u);
+    uint32 unit = world_grid.third_cell;
     if ((sint32)unit < (sint32)lower)
     {
         from = 4u;
@@ -1000,32 +320,31 @@ uint32 ob_border_cell_blocked(uint32 packed, uint32 position, uint32 radius)
     /* Map 8004B25C..8004B2A4 */
     if (to < 5u)
     {
-        if (to < 4u && (sint32)r_u32(0x80077488u) < (sint32)(vertical + radius))
+        if (to < 4u && (sint32)world_grid.third_cell < (sint32)(vertical + radius))
             to = 4u;
-        unit = r_u32(0x80077488u);
+        unit = world_grid.third_cell;
         if ((sint32)(unit << 1) < (sint32)(vertical + radius))
             to = 5u;
     }
     /* Map 8004B2A4..8004B2B8 */
-    unit = r_u32(0x80077488u);
+    unit = world_grid.third_cell;
     if ((sint32)horizontal < (sint32)unit)
         return 0u;
     /* Map 8004B2B8..8004B2E8 */
     uint32 rotation = ((uint32)r_s16(cell + 2u) - orientation) & 3u;
-    uint32 table = 0x800739FCu + rotation * 9u;
+    const uint8 *order = height_order[rotation];
     if ((sint32)to < (sint32)from)
         return 0u;
     /* Map 8004B2E8..8004B304 */
     uint32 far = (sint32)(unit << 1) < (sint32)horizontal;
-    uint32 cursor = table + from;
-    uint32 end = table + to;
+    uint32 cursor = from;
     do
     {
         if (far != 0u)
         {
             /* Map 8004B304..8004B338 */
             cell_height = r_u16(cell + 2u);
-            uint32 sample = (uint32)r_s8(cursor);
+            uint32 sample = order[cursor];
             base_height = (uint32)((sint32)((cell_height & 0xFFFCu) << 16) >> 14);
             sample = (uint32)r_s8(record + sample + 12u);
             y = r_u32(position + 4u);
@@ -1035,7 +354,7 @@ uint32 ob_border_cell_blocked(uint32 packed, uint32 position, uint32 radius)
         }
         /* Map 8004B338..8004B36C */
         cell_height = r_u16(cell + 2u);
-        uint32 sample = (uint32)r_s8(cursor + 3u);
+        uint32 sample = order[cursor + 3u];
         base_height = (uint32)((sint32)((cell_height & 0xFFFCu) << 16) >> 14);
         sample = (uint32)r_s8(record + sample + 12u);
         y = r_u32(position + 4u);
@@ -1044,7 +363,7 @@ uint32 ob_border_cell_blocked(uint32 packed, uint32 position, uint32 radius)
         if ((sint32)y < (sint32)ceiling)
             return 1u;
         /* Map 8004B36C..8004B380 */
-    } while ((sint32)end >= (sint32)cursor);
+    } while (cursor <= to);
     return 0u;
 border_outside:
     /* Map 8004B380..8004B39C */
@@ -1126,13 +445,13 @@ uint32 ob_classify_clip_planes(uint32 vertices, uint32 count)
     FUNCTION_MARKER(0x8002C4ACu, "SLES_008.65");
     uint32 remaining = count - 1u;
     count &= 0xFFFFu;
-    uint32 top = r_u16(0x80077524u);
-    uint32 bottom = r_u16(0x8007751Eu);
-    uint32 right = r_u16(0x80077522u);
-    uint32 left = r_u16(0x8007751Cu);
-    uint32 far = r_u16(0x8007752Cu);
-    uint32 middle = r_u16(0x80077520u);
-    uint32 near = r_u16(0x8007735Cu);
+    uint32 top = scene_clip.positive_y;
+    uint32 bottom = scene_clip.negative_y;
+    uint32 right = scene_clip.right;
+    uint32 left = scene_clip.left;
+    uint32 far = scene_clip.far_distance;
+    uint32 middle = scene_clip.near_distance;
+    uint32 near = scene_clip.projection_distance;
     if (count == 0u)
         return right << 16;
     right = (uint32)(sint16)right;
@@ -1291,19 +610,18 @@ uint32 ob_append_sea_quad(uint32 first, uint32 second, uint32 third, uint32 four
     bound = (sint32)r_u32(0x800896C0u);
     if (first_y > bound && r_s16(second + 2u) > bound && r_s16(third + 2u) > bound && r_s16(fourth + 2u) > bound)
         return 4u;
-    uint32 table = r_u32(0x8007737Cu);
-    uint32 end = r_u32(0x800775BCu);
-    uint32 packet = r_u32(0x800774A8u);
-    uint32 slot = table + 120u;
-    w_u32(0x80077634u, slot);
+    uint32 end = gpu_packets.limit;
+    uint32 packet = gpu_packets.cursor;
+    uint32 slot = drawing_frame->order_table_dma + 8u;
+    gpu_packets.tail = slot;
     uint32 previous = r_u32(slot);
     if ((sint32)(end - packet) < 40)
         return slot;
     uint32 source = 0x800849A0u + 40u * (uint32)(sint32)(sint16)index;
-    w_u32(0x800774A8u, packet + 40u);
+    gpu_packets.cursor = packet + 40u;
     uint32 link = r_u32(slot);
     link = (link & 0xFF000000u) | (packet & 0xFFFFFFu);
-    w_u32(0x80077634u, packet);
+    gpu_packets.tail = packet;
     w_u32(slot, link);
     uint32 destination = packet;
     for (uint32 chunk = 0; chunk < 2u; ++chunk)
@@ -1329,7 +647,7 @@ uint32 ob_append_sea_quad(uint32 first, uint32 second, uint32 third, uint32 four
     w_u16(packet + 18u, r_u16(second + 2u));
     w_u16(packet + 24u, r_u16(third));
     uint32 third_y = r_u16(third + 2u);
-    uint32 final_packet = r_u32(0x80077634u);
+    uint32 final_packet = gpu_packets.tail;
     w_u16(packet + 26u, third_y);
     w_u16(packet + 32u, r_u16(fourth));
     w_u16(packet + 34u, r_u16(fourth + 2u));
@@ -1433,18 +751,6 @@ uint32 ob_zero_callback(void)
     return 0u;
 }
 
-uint32 ob_controller_slot_ready(uint32 index)
-{
-    FUNCTION_MARKER(0x800540F8u, "SLES_008.65");
-    uint32 base = index < 4u ? 0x8008CB28u : 0x8008CE90u;
-    if (r_u8(base) != 0u)
-        return 0u;
-    uint32 kind = r_u8(base + 1u) >> 4;
-    if (kind != 8u)
-        return index == (index < 4u ? 0u : 4u);
-    uint32 slot = base + (index << 3) + (index < 4u ? 2u : 0xFFFFFFE2u);
-    return (r_u8(slot) ^ 0xFFu) != 0u;
-}
 
 uint32 ob_select_spatial_event(uint32 state)
 {
@@ -1530,4 +836,3 @@ uint32 ob_select_earliest_flagged_contact(uint32 object)
     }
     return result;
 }
-

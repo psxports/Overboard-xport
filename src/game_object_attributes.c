@@ -1,3 +1,5 @@
+#include "actor_slots.h"
+#include "fixed_angles.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -192,7 +194,7 @@ uint32 ob_game_800BE604(uint32 object, uint32 attributes, uint32 context)
         return result;
     case 38u:
         ob_draft_unresolved_call(0x8008FFE0u, 3u, object, attributes, r_u32(0x800D6758u));
-        ob_draft_unresolved_call(0x800C0F70u, 3u, attributes, r_u32(0x800C90CCu), r_u32(0x800C8344u));
+        ob_draft_unresolved_call(0x800C0F70u, 3u, attributes, spawn_extents.horizontal, spawn_extents.vertical);
         callback = r_u32(0x800C8360u);
         goto set_callback;
     case 39u:
@@ -328,8 +330,8 @@ uint32 ob_game_800BE604(uint32 object, uint32 attributes, uint32 context)
         /* Keep the created attributes if the type no longer names a distance entry */
         if (type - 243u >= 5u) return result;
         distance = distances[type - 243u];
-        dx = (sint32)((uint32)distance * (uint32)((sint32)((uint32)r_u16(0x8006CB04u + angle * 2u) << 16) >> 30));
-        dz = (sint32)((uint32)distance * (uint32)((sint32)((uint32)r_u16(0x8006C304u + angle * 2u) << 16) >> 30));
+        dx = (sint32)((uint32)distance * (uint32)((sint32)((uint32)(uint16)angle_sine_q14[ANGLE_QUARTER_SAMPLES + angle] << 16) >> 30));
+        dz = (sint32)((uint32)distance * (uint32)((sint32)((uint32)(uint16)angle_sine_q14[angle] << 16) >> 30));
         vector = ob_draft_scratch_acquire(12u);
         record = r_u32(0x800D6750u);
         w_u32(vector + 4u, 0u);

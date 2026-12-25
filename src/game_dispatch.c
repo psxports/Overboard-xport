@@ -1,3 +1,8 @@
+#include "navigation.h"
+#include "actor_slots.h"
+#include "boss_turrets.h"
+#include "game_camera.h"
+#include "profiler.h"
 #include "game_signatures.h"
 #include "native_runtime.h"
 #include "decomp_208_signatures.h"
@@ -16,13 +21,7 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
         return ob_game_800ad5e8(args[0], args[1], args[2], args[3]);
     case 0x800A3270:
         if (count < 2) ob_native_missing(target, 2, count);
-        return (uint32)ob_game_800a3270((sint32)args[0], args[1]);
-    case 0x800A3384:
-        if (count < 3) ob_native_missing(target, 3, count);
-        return (uint32)ob_game_800a3384((sint32)args[0], args[1], args[2]);
-    case 0x800A3574:
-        if (count < 5) ob_native_missing(target, 5, count);
-        return ob_game_800a3574((sint32)args[0], args[1], args[2], args[3], args[4]);
+        return (uint32)navigation_flood((sint32)args[0], args[1]);
     case 0x800979F0:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_800979f0(args[0], args[1]);
@@ -34,13 +33,14 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
         return ob_game_800a62b0(args[0], args[1]);
     case 0x800A7090:
         if (count < 1) ob_native_missing(target, 1, count);
-        return ob_game_800a7090((sint32)args[0]);
+        profiler_stop((sint32)args[0]);
+        return 0;
     case 0x800A7C20:
         if (count < 3) ob_native_missing(target, 3, count);
         return ob_game_800a7c20(args[0], args[1], args[2]);
     case 0x80094724:
         if (count < 4) ob_native_missing(target, 4, count);
-        return ob_game_80094724(args[0], args[1], args[2], args[3]);
+        return configure_camera_preset(args[0], args[1], args[2], args[3]);
     case 0x80094964:
         if (count < 3) ob_native_missing(target, 3, count);
         return ob_game_80094964(args[0], args[1], args[2]);
@@ -77,9 +77,7 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x800A418C:
     {
         if (count < 1) ob_native_missing(target, 1, count);
-        uint32 flags = r_u32(0x800C8560);
-        sint32 distance = r_s32(0x800C82B8);
-        return ob_game_800a419c(args[0], flags, distance);
+        return navigation_scan(args[0]);
     }
     case 0x80091AA8:
         if (count < 1) ob_native_missing(target, 1, count);
@@ -108,8 +106,6 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x800A991C:
         if (count < 3) ob_native_missing(target, 3, count);
         return ob_game_800a991c(args[0], args[1], args[2]);
-    case 0x800A6E38:
-        return ob_game_800a6e38();
     case 0x800A6F00:
         return ob_game_800a6f00();
     case 0x800A70C8:
@@ -155,9 +151,6 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x800C0B78:
         if (count < 1) ob_native_missing(target, 1, count);
         return ob_game_800C0B78(args[0]);
-    case 0x80097850:
-        if (count < 4) ob_native_missing(target, 4, count);
-        return ob_game_80097850(args[0], args[1], args[2], args[3]);
     case 0x80097BD4:
         if (count < 3) ob_native_missing(target, 3, count);
         return ob_game_80097BD4(args[0], args[1], args[2]);
@@ -428,9 +421,6 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x800AA898:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_800AA898(args[0], args[1]);
-    case 0x800ABF74:
-        if (count < 3) ob_native_missing(target, 3, count);
-        return ob_game_800ABF74(args[0], args[1], args[2]);
     case 0x800ABCA0:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_800ABCA0(args[0], args[1]);
@@ -461,9 +451,6 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x800ABC3C:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_800ABC3C(args[0], args[1]);
-    case 0x800997FC:
-        if (count < 3) ob_native_missing(target, 3, count);
-        return ob_game_800997FC(args[0], args[1], args[2]);
     case 0x800A59D8:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_800A59D8(args[0], args[1]);
@@ -482,36 +469,18 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x80097400:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_80097400(args[0], args[1]);
-    case 0x80097778:
-        if (count < 3) ob_native_missing(target, 3, count);
-        return ob_game_80097778(args[0], args[1], args[2]);
     case 0x8009B69C:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_8009B69C(args[0], args[1]);
     case 0x8009B748:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_8009B748(args[0], args[1]);
-    case 0x800A58D8:
-        if (count < 4) ob_native_missing(target, 4, count);
-        return ob_game_800A58D8(args[0], args[1], args[2], args[3]);
     case 0x800A5A7C:
         if (count < 4) ob_native_missing(target, 4, count);
         return ob_game_800A5A7C(args[0], args[1], args[2], args[3]);
     case 0x80099890:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_80099890(args[0], args[1]);
-    case 0x800998A4:
-        if (count < 3) ob_native_missing(target, 3, count);
-        return ob_game_800998A4(args[0], args[1], args[2]);
-    case 0x80099C74:
-        if (count < 5) ob_native_missing(target, 5, count);
-        return ob_game_80099C74(args[0], args[1], args[2], args[3], args[4]);
-    case 0x80099AFC:
-        if (count < 3) ob_native_missing(target, 3, count);
-        return ob_game_80099AFC(args[0], args[1], args[2]);
-    case 0x80099F60:
-        if (count < 3) ob_native_missing(target, 3, count);
-        return ob_game_80099F60(args[0], args[1], args[2]);
     case 0x80099DE4:
         if (count < 3) ob_native_missing(target, 3, count);
         return ob_game_80099DE4(args[0], args[1], args[2]);
@@ -552,7 +521,7 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
         return ob_game_800B8BD0(args[0], args[1], args[2], args[3], args[4]);
     case 0x800A36A0:
         if (count < 2) ob_native_missing(target, 2, count);
-        return ob_game_800A36A0(args[0], args[1]);
+        return navigation_build(args[0], args[1]);
     case 0x800B0484:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_800B0484(args[0], args[1]);
@@ -562,24 +531,9 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x800B03D4:
         if (count < 3) ob_native_missing(target, 3, count);
         return ob_game_800B03D4(args[0], args[1], args[2]);
-    case 0x800A4900:
-        if (count < 4) ob_native_missing(target, 4, count);
-        return ob_game_800A4900(args[0], args[1], args[2], args[3]);
-    case 0x800A4958:
-        if (count < 2) ob_native_missing(target, 2, count);
-        return ob_game_800A4958(args[0], args[1]);
-    case 0x800A4600:
-        if (count < 4) ob_native_missing(target, 4, count);
-        return ob_game_800A4600(args[0], args[1], args[2], args[3]);
-    case 0x800A43CC:
-        if (count < 1) ob_native_missing(target, 1, count);
-        return ob_game_800A43CC(args[0]);
-    case 0x800A3834:
-        if (count < 1) ob_native_missing(target, 1, count);
-        return ob_game_800A3834(args[0]);
     case 0x8009B7A8:
         if (count < 3) ob_native_missing(target, 3, count);
-        return ob_game_8009B7A8(args[0], args[1], args[2]);
+        return boss_turrets_tick(args[0], args[1], args[2]);
     case 0x8009C65C:
         if (count < 3) ob_native_missing(target, 3, count);
         return ob_game_8009C65C(args[0], args[1], args[2]);
@@ -606,7 +560,7 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
         return ob_game_800B7418(args[0], args[1], args[2]);
     case 0x8009BF8C:
         if (count < 4) ob_native_missing(target, 4, count);
-        return ob_game_8009BF8C(args[0], args[1], args[2], args[3]);
+        return boss_turrets_fire(args[0], args[1], args[2], args[3]);
     case 0x8009F360:
         if (count < 4) ob_native_missing(target, 4, count);
         return ob_game_8009F360(args[0], args[1], args[2], args[3]);
@@ -645,34 +599,30 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
         if (count < 3) ob_native_missing(target, 3u, count);
         return ob_game_800BB7DC(args[0], args[1], args[2]);
     case 0x80093C44u:
-        return ob_game_80093C44();
+        return snap_game_camera();
     case 0x80093D00u:
         if (count < 1) ob_native_missing(target, 1u, count);
-        return ob_game_80093D00((uint32)args[0]);
+        return apply_camera_preset((uint32)args[0]);
     case 0x80093E08u:
         if (count < 1) ob_native_missing(target, 1u, count);
-        return ob_game_80093E08((uint32)args[0]);
+        return update_game_camera((uint32)args[0]);
     case 0x8009450Cu:
         if (count < 2) ob_native_missing(target, 2u, count);
-        ob_game_8009450C((uint32)args[0], (uint32)args[1]);
+        set_camera_target((uint32)args[0], (uint32)args[1]);
         return 0u;
     case 0x8009470Cu:
         if (count < 3) ob_native_missing(target, 3u, count);
-        ob_game_8009470C((uint32)args[0], (uint32)args[1], (uint32)args[2]);
+        set_camera_distance_pitch((uint32)args[0], (uint32)args[1], (uint32)args[2]);
         return 0u;
-    case 0x80097E04u:
-        return ob_game_80097E04();
     case 0x800C1104u:
-        return ob_game_800C1104();
+        return select_level_lighting();
     case 0x80095494u:
         return ob_game_80095494();
     case 0x800A5520u:
         ob_game_800A5520();
         return 0u;
     case 0x800C15E4u:
-        return ob_game_800C15E4();
-    case 0x800AE0C4u:
-        return ob_game_800AE0C4();
+        return start_light_cycle();
     case 0x800C190Cu:
         ob_game_800C190C();
         return 0u;
@@ -687,9 +637,7 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x800A49A4u:
         return ob_game_800A49A4();
     case 0x800A0BE8u:
-        return ob_game_800A0BE8();
-    case 0x800BB3CCu:
-        return ob_game_800BB3CC();
+        return actor_slots_clear();
     case 0x800A4A98u:
         return ob_game_800A4A98();
     case 0x800A4A34u:
@@ -700,18 +648,10 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x80092138u:
         return ob_game_80092138();
     case 0x800A55E4u:
-        return ob_game_800A55E4();
+        return refresh_level_treasure();
     case 0x800A0B38u:
         if (count < 1) ob_native_missing(target, 1u, count);
-        return ob_game_800A0B38(args[0]);
-    case 0x800A50BCu:
-        if (count < 1) ob_native_missing(target, 1u, count);
-        return ob_game_800A50BC(args[0]);
-    case 0x800A0930u:
-        if (count < 2) ob_native_missing(target, 2u, count);
-        return ob_game_800A0930(args[0], args[1]);
-    case 0x800A0CB0u:
-        return ob_game_800A0CB0();
+        return actor_slot_clear(args[0]);
     case 0x800901A8u:
         if (count < 1) ob_native_missing(target, 1u, count);
         return ob_game_800901A8(args[0]);
@@ -760,7 +700,7 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
         return ob_game_800BD7E4(args[0], args[1]);
     case 0x800A5184u:
         if (count < 4) ob_native_missing(target, 4u, count);
-        return ob_game_800A5184(args[0], args[1], args[2], args[3]);
+        return object_init_parameters(args[0], args[1], args[2], args[3]);
     case 0x80095528u:
         if (count < 4) ob_native_missing(target, 4u, count);
         return ob_game_80095528(args[0], args[1], args[2], args[3]);
@@ -801,9 +741,6 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x800BF4FCu:
         if (count < 4) ob_native_missing(target, 4u, count);
         return ob_game_800BF4FC(args[0], args[1], args[2], args[3]);
-    case 0x80099514u:
-        if (count < 1) ob_native_missing(target, 1u, count);
-        return ob_game_80099514(args[0]);
     case 0x800BFC18u:
         if (count < 2) ob_native_missing(target, 2u, count);
         ob_game_800BFC18(args[0], args[1]);
@@ -860,10 +797,6 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x800B3A90u:
         if (count < 2) ob_native_missing(target, 2u, count);
         return ob_game_800B3A90(args[0], args[1]);
-    case 0x800A2D74u:
-        if (count < 1) ob_native_missing(target, 1u, count);
-        ob_game_800A2D74(args[0]);
-        return 0u;
     case 0x800A9C30u:
         if (count < 1) ob_native_missing(target, 1u, count);
         return ob_game_800A9C30(args[0]);
@@ -883,20 +816,11 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
         if (count < 1) ob_native_missing(target, 1u, count);
         return ob_game_800944C4(args[0]);
     case 0x800C136Cu:
-        return ob_game_800C136C();
+        return update_level_lighting();
     case 0x800BA1C8u:
         return ob_game_800BA1C8();
-    case 0x800BAA14u:
-        if (count < 1) ob_native_missing(target, 1u, count);
-        return ob_game_800BAA14(args[0]);
-    case 0x800AE0F8u:
-        if (count < 2) ob_native_missing(target, 2u, count);
-        return ob_game_800AE0F8(args[0], args[1]);
     case 0x80093D84u:
-        return ob_game_80093D84();
-    case 0x800A636Cu:
-        if (count < 2) ob_native_missing(target, 2u, count);
-        return ob_game_800A636C(args[0], args[1]);
+        return cycle_camera_preset();
     case 0x800B0768u:
         if (count < 3) ob_native_missing(target, 3u, count);
         return ob_game_800B0768(args[0], args[1], args[2]);
@@ -915,12 +839,6 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x80092190u:
         if (count < 2) ob_native_missing(target, 2u, count);
         return ob_game_80092190(args[0], args[1]);
-    case 0x80097578u:
-        if (count < 3) ob_native_missing(target, 3u, count);
-        return ob_game_80097578(args[0], args[1], args[2]);
-    case 0x80099798u:
-        if (count < 2) ob_native_missing(target, 2u, count);
-        return ob_game_80099798(args[0], args[1]);
     case 0x800AEE18u:
         if (count < 5) ob_native_missing(target, 5u, count);
         return ob_game_800AEE18(args[0], args[1], args[2], args[3], args[4]);
@@ -941,7 +859,7 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
         return ob_game_8009696C(args[0], args[1], args[2], args[3]);
     case 0x800C17F0u:
         if (count < 1) ob_native_missing(target, 1u, count);
-        return ob_game_800C17F0(args[0]);
+        return set_light_phase(args[0]);
     case 0x800B5C50u:
         if (count < 3) ob_native_missing(target, 3u, count);
         return ob_game_800B5C50(args[0], args[1], args[2]);
@@ -1027,15 +945,6 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x800B8A58u:
         if (count < 6) ob_native_missing(target, 6u, count);
         return ob_game_800B8A58(args[0], args[1], args[2], args[3], args[4], args[5]);
-    case 0x80094524u:
-        if (count < 1) ob_native_missing(target, 1u, count);
-        return ob_game_80094524(args[0]);
-    case 0x8009459Cu:
-        if (count < 1) ob_native_missing(target, 1u, count);
-        return ob_game_8009459C(args[0]);
-    case 0x8009464Cu:
-        if (count < 1) ob_native_missing(target, 1u, count);
-        return ob_game_8009464C(args[0]);
     case 0x800B6E64u:
         if (count < 3) ob_native_missing(target, 3u, count);
         return ob_game_800B6E64(args[0], args[1], args[2]);
@@ -1116,9 +1025,6 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x800A1BB4:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_800A1BB4(args[0], args[1]);
-    case 0x800A2D4C:
-        if (count < 1) ob_native_missing(target, 1, count);
-        return ob_game_800A2D4C(args[0]);
     case 0x800ADD1C:
         if (count < 1) ob_native_missing(target, 1, count);
         return ob_game_800ADD1C(args[0]);
@@ -1244,9 +1150,6 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
         return ob_game_800ADD44(args[0], args[1], args[2]);
     case 0x800A0C34:
         return ob_game_800A0C34();
-    case 0x800AEEE8:
-        if (count < 1) ob_native_missing(target, 1, count);
-        return ob_game_800AEEE8(args[0]);
     case 0x800BABEC:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_800BABEC(args[0], args[1]);
@@ -1355,9 +1258,6 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x80094884:
         if (count < 3) ob_native_missing(target, 3, count);
         return ob_game_80094884(args[0], args[1], args[2]);
-    case 0x800B50C4:
-        if (count < 3) ob_native_missing(target, 3, count);
-        return ob_game_800B50C4(args[0], args[1], args[2]);
     case 0x800C0CF4:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_800C0CF4(args[0], args[1]);
@@ -1373,9 +1273,6 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
     case 0x800B4068:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_800B4068(args[0], args[1]);
-    case 0x800AC238:
-        if (count < 3) ob_native_missing(target, 3, count);
-        return ob_game_800AC238(args[0], args[1], args[2]);
     case 0x800B8FBC:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_800B8FBC(args[0], args[1]);
@@ -1411,7 +1308,7 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
         return ob_game_8009EF5C(args[0], args[1], args[2]);
     case 0x8009C428:
         if (count < 3) ob_native_missing(target, 3, count);
-        return ob_game_8009C428(args[0], args[1], args[2]);
+        return boss_turrets_init(args[0], args[1], args[2]);
     case 0x800BAC58:
         if (count < 2) ob_native_missing(target, 2, count);
         return ob_game_800BAC58(args[0], args[1]);
@@ -1423,7 +1320,7 @@ uint32 ob_native_game_dispatch(uint32 target, uint32 count, const uint32 *args)
         return ob_game_800AC414(args[0], args[1], args[2]);
     case 0x8009C2C8:
         if (count < 3) ob_native_missing(target, 3, count);
-        return ob_game_8009C2C8(args[0], args[1], args[2]);
+        return boss_turret_hit(args[0], args[1], args[2]);
     case 0x80094DA4:
         if (count < 3) ob_native_missing(target, 3, count);
         return ob_game_80094DA4(args[0], args[1], args[2]);

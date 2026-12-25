@@ -1,3 +1,5 @@
+#include "session.h"
+#include "fixed_angles.h"
 #include "psx.h"
 #include "batch23_frontier.h"
 #include "batch17_frontier.h"
@@ -7,7 +9,7 @@
 uint32 ob_select_player_origin(uint32 identifier)
 {
     FUNCTION_MARKER(0x8001A398u, "SLES_008.65");
-    uint32 players = r_u8(0x8006C230u);
+    uint32 players = game_session.player_count;
     if (players == 1u)
     {
         uint32 context = r_u32(0x80077190u);
@@ -53,30 +55,6 @@ uint32 ob_select_player_origin(uint32 identifier)
         offset += 28u;
     } while (index < count);
     return 0u;
-}
-
-uint32 ob_find_collision_slot(void)
-{
-    FUNCTION_MARKER(0x800460B0u, "SLES_008.65");
-    uint32 capacity = r_u32(0x8007713Cu);
-    uint32 index = 0u;
-    if ((sint32)capacity > 0)
-    {
-        uint32 table = r_u32(0x80077140u);
-        do
-        {
-            if (r_u32(table) == 0u)
-                break;
-            ++index;
-            table += 4u;
-        } while ((sint32)index < (sint32)capacity);
-    }
-    uint32 highest = r_u32(0x80077260u);
-    if ((sint32)highest < (sint32)index)
-        w_u32(0x80077260u, index);
-    uint32 remaining = r_u32(0x8007755Cu);
-    w_u32(0x8007755Cu, remaining - 1u);
-    return index;
 }
 
 uint32 ob_remove_ordered_object(uint32 unused_a0, uint32 object)
@@ -160,25 +138,12 @@ uint32 ob_insert_artic_reference(uint32 object, uint32 reference)
     return ob_insert_ordered_object(object + 0x90u, reference);
 }
 
-uint32 ob_copy_advanced_position(uint32 object, uint32 time, uint32 output)
-{
-    FUNCTION_MARKER(0x800453C4u, "SLES_008.65");
-    ob_advance_object(object, time, 0u);
-    uint32 x = r_u32(object + 0x50u);
-    uint32 y = r_u32(object + 0x54u);
-    uint32 z = r_u32(object + 0x58u);
-    w_u32(output, x);
-    w_u32(output + 4u, y);
-    w_u32(output + 8u, z);
-    return x;
-}
-
 uint32 ob_y_angle_matrix14(uint32 angle, uint32 matrix)
 {
     FUNCTION_MARKER(0x80029F58u, "SLES_008.65");
     uint32 offset = (((angle & 0xFFFFu) + 8u) >> 4) << 1;
-    uint32 sine = r_u16(0x8006C304u + offset);
-    uint32 cosine = r_u16(0x8006CB04u + offset);
+    uint32 sine = (uint16)angle_sine_q14[offset / 2];
+    uint32 cosine = (uint16)angle_sine_q14[ANGLE_QUARTER_SAMPLES + offset / 2];
     w_u16(matrix + 2u, 0u);
     w_u16(matrix + 6u, 0u);
     w_u16(matrix + 8u, 0x4000u);
@@ -191,4 +156,3 @@ uint32 ob_y_angle_matrix14(uint32 angle, uint32 matrix)
     w_u16(matrix + 16u, cosine);
     return result;
 }
-

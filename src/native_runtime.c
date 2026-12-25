@@ -1,21 +1,19 @@
+#include "memory_frontier.h"
 #include "psx.h"
+#include "psx_spu.h"
 #include "draft_signatures.h"
 #include "native_runtime.h"
 #include "native_graphics.h"
 #include "native_heap.h"
 #include "native_services.h"
 #include "native_timers.h"
-#include "native_sound_bindings.h"
 #include "native_cd_toc.h"
 #include "psx_gpu.h"
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* Canonical disc services currently lack declarations in the shared header */
-sint32 CdInit(void);
-sint32 CdRead(sint32 count, uint32 *destination, sint32 mode);
-sint32 CdReadSync(sint32 mode, uint8 *result);
+static uint32 cd_read_events_enabled;
 static uint32 native_cd_read_pending;
 
 static void native_cd_sync_event(uint8 status, uint8 *result)
@@ -28,10 +26,26 @@ static void native_cd_ready_event(uint8 status, uint8 *result)
     DeliverEvent(0xF0000003u, 0x40u);
 }
 
-const uint32 xport_cd_ready_callback_address = 0x80073AF4u;
-const uint32 xport_cd_sync_callback_address = 0x80073AF0u;
-const uint32 xport_cd_status_address = 0x80073B00u;
-const uint32 xport_cd_setloc_table_address = 0x80073A68u;
+const uint32 xport_cd_ready_callback_address = 0;
+const uint32 xport_cd_sync_callback_address = 0;
+const uint32 xport_cd_status_address = 0;
+const uint32 xport_cd_setloc_table_address = 0;
+
+uint32 cd_init(void)
+{
+    uint32 ready = 0;
+    if (CdInit())
+    {
+        CdSyncCallback(native_cd_sync_event);
+        CdReadyCallback(native_cd_ready_event);
+        cd_read_events_enabled = 1;
+        native_cd_read_pending = 0;
+        ready = CD_cw(1u, NULL, NULL, 0u) == 0;
+    }
+    ob_native_pump();
+    return ready;
+}
+
 const uint32 xport_spu_register_pointer_address = 0x8007633Cu;
 
 /* Addressable native temporaries occupy unused RAM below the executable */
@@ -72,7 +86,6 @@ void ob_native_guest_break(uint32 owner, uint32 code)
 void ob_native_runtime_init(void)
 {
     ob_native_timers_init();
-    ob_native_sound_bindings_init();
     /* Native BIOS event storage lives below the executable load area */
     xport_guest_fill(0x80008000u, 0u, 32u * 28u);
     w_u32(0xA0000120u, 0x80008000u);
@@ -175,14 +188,6 @@ static uint32 native_call(uint32 target, uint32 argument_count, uint32 *args)
         case 0x80057CD0u:
             if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
             return CdSearchFileGuest(args[0], args[1]);
-        case 0x80056048u:
-            if (argument_count != 3u) ob_native_missing(target, 3u, argument_count);
-            if (ob_native_cd_audio_call(args[0], args[1], args[2], &graphics_result)) return graphics_result;
-            return CD_cw((uint8)args[0], args[1] ? (const uint8 *)psx_addr(args[1], 1u) : NULL, args[2] ? (uint8 *)psx_addr(args[2], 8u) : NULL, 0u) == 0 ? 1u : 0u;
-        case 0x800562ACu:
-            if (argument_count != 3u) ob_native_missing(target, 3u, argument_count);
-            if (ob_native_cd_audio_call(args[0], args[1], args[2], &graphics_result)) return graphics_result;
-            return (uint32)CdControlB((uint8)args[0], args[1] ? (uint8 *)psx_addr(args[1], 1u) : NULL, args[2] ? (uint8 *)psx_addr(args[2], 8u) : NULL);
         case 0x80058A98u:
             if (argument_count != 3u) ob_native_missing(target, 3u, argument_count);
             {
@@ -196,98 +201,33 @@ static uint32 native_call(uint32 target, uint32 argument_count, uint32 *args)
                 sint32 read_result = CdReadSync((sint32)args[0], args[1] ? (uint8 *)psx_addr(args[1], 1u) : NULL);
                 if (native_cd_read_pending && read_result <= 0)
                 {
-                    uint32 callback = r_u32(0x80073E04u);
                     native_cd_read_pending = 0u;
-                    if (callback == 0x80055E54u)
+                    if (cd_read_events_enabled)
                         DeliverEvent(0xF0000003u, 0x40u);
-                    else if (callback)
-                        /* TODO Canonical CdRead lacks guest callback result delivery */
-                        ob_native_missing(callback, 2u, 0u);
                 }
                 return (uint32)read_result;
             }
-        case 0x80055884u:
-            if (argument_count != 4u) ob_native_missing(target, 4u, argument_count);
-            return (uint32)OpenEventPSX(args[0],args[1],args[2],args[3]);
         case 0x80055894u:
             if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
             return (uint32)CloseEventPSX(args[0]);
         case 0x800558A4u:
             if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
             return (uint32)TestEvent(args[0]);
-        case 0x800558B4u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            return (uint32)EnableEventPSX(args[0]);
         case 0x800558C4u:
             if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
             return (uint32)DisableEventPSX(args[0]);
         case 0x80055E7Cu:
             if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
             DeliverEvent(args[0], args[1]); return 0u;
-        case 0x80056018u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            if (args[0] && args[0] != 0x80055E04u)
-                /* TODO Canonical guest callback adapter currently aborts */
-                ob_native_missing(args[0], 2u, 0u);
-            index = r_u32(0x80073AF0u);
-            w_u32(0x80073AF0u, args[0]);
-            CdSyncCallback(args[0] ? native_cd_sync_event : NULL);
-            return index;
-        case 0x80056030u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            if (args[0] && args[0] != 0x80055E2Cu)
-                /* TODO Canonical guest callback adapter currently aborts */
-                ob_native_missing(args[0], 2u, 0u);
-            index = r_u32(0x80073AF4u);
-            w_u32(0x80073AF4u, args[0]);
-            CdReadyCallback(args[0] ? native_cd_ready_event : NULL);
-            return index;
-        case 0x80058C6Cu:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            if (args[0] && args[0] != 0x80055E54u)
-                /* TODO Canonical CdRead lacks guest callback result delivery */
-                ob_native_missing(args[0], 2u, 0u);
-            index = r_u32(0x80073E04u);
-            w_u32(0x80073E04u, args[0]);
-            return index;
-        case 0x8001DF34u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            index = r_u8(0x8006C00Cu);
-            if (index) w_u8(0x8006C010u, (uint8)args[0]);
-            return index;
-        case 0x800563F0u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            return (uint32)CdMix((CdlATV *)psx_addr(args[0], sizeof(CdlATV)));
         case 0x80026460u:
             if (argument_count != 0u) ob_native_missing(target, 0u, argument_count);
-            for (index = 0u; index < 8u; ++index)
-            {
-                uint32 entry = 0x80078E48u + index * 16u;
-                w_u8(entry, 1u << index);
-                w_u32(entry + 4u, 0u);
-                w_u32(entry + 8u, index);
-                w_u32(entry + 12u, 0u);
-            }
-            w_u8(0x80077250u, 0u);
-            return 0u;
+            return ob_memory_init_groups();
         case 0x8002679Cu:
             if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
             return sub_800277D0(r_u32(args[0]) - 40u, args[1] & 0xFFu);
         case 0x80059EACu:
             if (argument_count != 0u) ob_native_missing(target, 0u, argument_count);
             return (uint32)ResetCallback();
-        case 0x80055D74u:
-        {
-            if (argument_count != 0u) ob_native_missing(target, 0u, argument_count);
-            if (!CdInit()) return 0u;
-            w_u32(0x80073AF0u, 0x80055E04u);
-            w_u32(0x80073AF4u, 0x80055E2Cu);
-            w_u32(0x80073E04u, 0x80055E54u);
-            CdSyncCallback(native_cd_sync_event);
-            CdReadyCallback(native_cd_ready_event);
-            native_cd_read_pending = 0u;
-            return CD_cw(1u, NULL, NULL, 0u) == 0 ? 1u : 0u;
-        }
         case 0x80055FD8u:
             if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
             return (uint32)CD_sync((sint32)args[0], args[1] ? (uint8 *)psx_addr(args[1], 8u) : NULL);

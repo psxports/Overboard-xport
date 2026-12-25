@@ -1,12 +1,13 @@
+#include "actor_slots.h"
 #include "psx.h"
 #include "xport.h"
 #include "game_signatures.h"
 
-uint32 ob_game_800A0CB0(void)
+uint32 actor_slot_find_free(void)
 {
     FUNCTION_MARKER(0x800A0CB0u, "GAME.BIN");
     sint16 slot = -1;
-    for (uint32 index = 0u; index < 400u; ++index)
+    for (uint32 index = 0u; index < ACTOR_SLOT_COUNT; ++index)
     {
         if (r_u32(0x800CBA60u + index * 104u) == 0u)
         {
@@ -14,6 +15,6 @@ uint32 ob_game_800A0CB0(void)
             break;
         }
     }
-    w_u16(0x800C9AB4u, (uint16)slot);
+    actor_sequence.last_slot = slot;
     return (uint32)(sint32)slot;
 }

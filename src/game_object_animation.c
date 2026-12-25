@@ -1,3 +1,4 @@
+#include "sound.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -74,7 +75,8 @@ uint32 ob_game_800BDE48(uint32 object, uint32 record, uint32 context)
     {
     case 2u:
     {
-        uint32 slot = ob_draft_unresolved_call(0x80011A24u, 6u, 0x80068F30u, 128u, 256u, r_u32(object + 44u), context, 1u);
+        uint32 slot = sound_play_at_node(0x80068F30u, 128u, 256u, r_u32(object + 44u), context, 1u);
+        ob_native_pump();
         uint32 selection = r_u32(object + 120u);
         w_u16(object + 306u, slot);
         w_u8(selection + 114u, 1u);
@@ -82,7 +84,8 @@ uint32 ob_game_800BDE48(uint32 object, uint32 record, uint32 context)
         return 8u;
     }
     case 3u:
-        result = ob_draft_unresolved_call(0x80011A24u, 6u, 0x800660D0u, 128u, 256u, r_u32(object + 44u), context, 1u);
+        result = sound_play_at_node(0x800660D0u, 128u, 256u, r_u32(object + 44u), context, 1u);
+        ob_native_pump();
         w_u16(object + 306u, result);
         return result;
     case 11u: sound = 0x80068B30u; break;
@@ -128,7 +131,8 @@ uint32 ob_game_800BDE48(uint32 object, uint32 record, uint32 context)
             return 175u;
         return 255u;
     }
-    uint32 slot = ob_draft_unresolved_call(0x80011A24u, 6u, sound, volume, pitch, r_u32(object + 44u), context, enabled);
+    uint32 slot = sound_play_at_node(sound, volume, pitch, r_u32(object + 44u), context, enabled);
+    ob_native_pump();
     if (enabled != 0u)
         w_u16(object + 306u, slot);
     w_u8(object + 341u, result);

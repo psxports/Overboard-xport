@@ -5,7 +5,7 @@ CONFIG ?= Release
 APP_SOURCES := \
     ../../game_main.c \
     ../../native_runtime.c \
-    ../../movie_player.c \
+    ../../movies.c \
     ../../native_graphics.c \
     ../../native_callbacks.c \
     ../../native_heap.c \
@@ -14,7 +14,6 @@ APP_SOURCES := \
     ../../native_card.c \
     ../../native_cd_toc.c \
     ../../native_timers.c \
-    ../../native_sound_bindings.c \
     ../../native_sound_modes.c \
     ../../native_spatial_sound.c \
     ../../native_scene_extra.c \
@@ -23,7 +22,6 @@ APP_SOURCES := \
     ../../native_vector_extra.c \
     ../../native_model_extra.c \
     ../../native_input_extra.c \
-    ../../native_vector_query_extra.c \
     ../../front_dispatch.c \
     ../../game_dispatch.c \
     ../../game_object_slots.c \
@@ -62,6 +60,18 @@ APP_SOURCES := \
     ../../game_object_special_base.c \
     ../../game_model_templates.c \
     ../../game_animation_state.c \
+    ../../frame.c \
+    ../../game_clock.c \
+    ../../scene_matrices.c \
+    ../../world_grid.c \
+    ../../sprite_packets.c \
+    ../../game_random.c \
+    ../../results.c \
+    ../../session.c \
+    ../../sound.c \
+    ../../loading.c \
+    ../../background.c \
+    ../../fixed_angles.c \
     ../../game_vector_math.c \
     ../../game_attribute_templates.c \
     ../../game_effect_templates.c \
@@ -87,7 +97,6 @@ APP_SOURCES := \
     ../../game_actor_model_attach.c \
     ../../game_actor_offset_create.c \
     ../../game_actor_attachment_position.c \
-    ../../game_scene_palette_coefficients.c \
     ../../game_player_action_ready.c \
     ../../game_player_action_queue.c \
     ../../game_player_action_spawn.c \
@@ -133,8 +142,11 @@ APP_SOURCES := \
     ../../draft_c_02.c \
     ../../draft_c_03.c \
     ../../draft_c_04.c \
-    ../../event_frontier.c \
     ../../memory_frontier.c \
+    ../../collision_slots.c \
+    ../../boss_turrets.c \
+    ../../navigation.c \
+    ../../archive_files.c \
     ../../audit_frontier.c \
     ../../batch5_frontier.c \
     ../../batch6_frontier.c \
@@ -144,7 +156,7 @@ APP_SOURCES := \
     ../../batch10_frontier.c \
     ../../batch11_frontier.c \
     ../../batch12_frontier.c \
-    ../../batch13_frontier.c \
+    ../../texture.c \
     ../../batch14_frontier.c \
     ../../batch15_frontier.c \
     ../../batch16_frontier.c \
@@ -173,7 +185,7 @@ APP_SOURCES := \
     ../../batch_6.c
 APP_DEFINES := -DFULL_NAME='"$(FULL_NAME)"' -DWND_TITLE='"$(FULL_NAME) (xport)"' -DWND_WIDTH=960 -DWND_HEIGHT=720 -DFIELD_RATE=50
 WEB_PACKAGER_FLAGS := --extra-file $(PROJECT_ROOT)/orig/SLES_008.65 orig/SLES_008.65
-WEB_EXCLUDE_FILES := DATA/BLANK2.BIN
+WEB_EXCLUDE_FILES := DATA/BLANK2.BIN DATA/MOVIE.BIN
 APP_COMPILE_FLAGS := -include $(PROJECT_ROOT)/src/native_sdk_declarations.h -Wno-unused-parameter
 # debug scene saved 167416 bytes across a browser yield
 ASYNCIFY_STACK_SIZE := 262144

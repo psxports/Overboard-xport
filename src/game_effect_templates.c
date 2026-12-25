@@ -1,3 +1,6 @@
+#include "sound.h"
+#include "scene_matrices.h"
+#include "results.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -47,22 +50,24 @@ uint32 ob_game_800A940C(uint32 object, uint32 attributes, uint32 time)
     FUNCTION_MARKER(0x800A940Cu, "GAME.BIN");
     if (r_u32(attributes + 4u) == 1u)
     {
-        sub_80045A7C(r_u32(object + 44u), time);
-        sub_80045A44(r_u32(object + 44u), 0x8006C160u);
+        ob_set_object_time(r_u32(object + 44u), time);
+        set_node_velocity(r_u32(object + 44u), (SCENE_VELOCITY){0});
         uint32 type = r_u32(object + 292u);
         w_u32(object + 288u, 37u);
         if (type == 229u)
-            ob_draft_unresolved_call(0x80011A24u, 6u,
-                0x800660CCu, 255u, 256u, r_u32(object + 44u), time, 0u);
+        {
+            sound_play_at_node(0x800660CCu, 255u, 256u, r_u32(object + 44u), time, 0u);
+            ob_native_pump();
+        }
     }
     else
     {
         w_u8(r_u32(object + 60u) + 54u, 6u);
-        sub_80045A7C(r_u32(object + 44u), time);
-        sub_80045A44(r_u32(object + 44u), 0x8006C160u);
+        ob_set_object_time(r_u32(object + 44u), time);
+        set_node_velocity(r_u32(object + 44u), (SCENE_VELOCITY){0});
         uint32 position = sub_80045490(r_u32(object + 44u), time);
         w_u32(position + 4u, 0u);
-        sub_800458B4(r_u32(object + 44u), position, time);
+        set_node_position(r_u32(object + 44u), (SCENE_POSITION){r_u32(position), r_u32(position + 4), r_u32(position + 8)}, time);
         uint32 type = r_u32(object + 292u);
         w_u32(object + 288u, 6u);
         if (type == 181u)
@@ -131,8 +136,8 @@ uint32 ob_game_800B2150(uint32 object, uint32 contact_xy, uint32 contact_z, uint
     if (minimum == 0u) minimum = 2000u;
     if (r_u32(r_u32(object + 56u) + 96u) == time)
     {
-        sub_80045A7C(r_u32(object + 44u), time);
-        return sub_80045A44(r_u32(object + 44u), 0x8006C160u);
+        ob_set_object_time(r_u32(object + 44u), time);
+        return set_node_velocity(r_u32(object + 44u), (SCENE_VELOCITY){0});
     }
     sint32 x = (sint16)contact_xy;
     sint32 y = (sint16)(contact_xy >> 16u);
@@ -161,10 +166,7 @@ uint32 ob_game_800B2150(uint32 object, uint32 contact_xy, uint32 contact_z, uint
     }
     if (y != 0)
     {
-        uint32 position = ob_draft_scratch_acquire(12u);
-        sub_800453C4(r_u32(object + 44u), time, position);
-        sint32 vertical = r_s32(position + 4u);
-        ob_draft_scratch_release(position);
+        sint32 vertical = (sint32)advance_node_position(r_u32(object + 44u), time).y;
         if (vertical > 0)
         {
             uint32 speed = r_u32(attributes + 56u);
@@ -172,7 +174,7 @@ uint32 ob_game_800B2150(uint32 object, uint32 contact_xy, uint32 contact_z, uint
             sint32 rebound = (sint32)(speed * 6u) >> 3;
             w_u32(attributes + 56u, (uint32)rebound);
             if (rebound < 1000) w_u32(attributes + 56u, 1000u);
-            if (r_s32(attributes + 56u) > 0 && r_u8(0x8008AE6Au) == 0u)
+            if (r_s32(attributes + 56u) > 0 && round_state.protected_players == 0u)
             {
                 uint32 state = r_u32(object + 288u);
                 if (state != 20u && state != 22u && ob_draft_unresolved_call(0x800A52C4u, 3u, object, 100u, 0xFFFFFFFFu))
@@ -214,10 +216,10 @@ uint32 ob_game_800B2150(uint32 object, uint32 contact_xy, uint32 contact_z, uint
         }
         w_u16(attributes + 48u, r_u16(r_u32(object + 124u) + 4u) + r_u16(attributes + 80u));
     }
-    sub_80045A7C(r_u32(object + 44u), time);
+    ob_set_object_time(r_u32(object + 44u), time);
     ob_game_800B3AD0(object, attributes + 48u, attributes + 52u);
-    ob_draft_unresolved_call(0x80011A24u, 6u, 0x80067228u,
-        (uint32)(r_s32(r_u32(object + 124u)) / 60), 256u, r_u32(object + 44u), time, 0u);
+    sound_play_at_node(0x80067228u, (uint32)(r_s32(r_u32(object + 124u)) / 60), 256u, r_u32(object + 44u), time, 0u);
+    ob_native_pump();
     uint32 player = r_u32(object + 124u);
     uint32 result = (uint32)(r_s32(player) / 2);
     w_u32(player, result);
@@ -236,11 +238,10 @@ uint32 ob_game_800B1F9C(uint32 object, uint32 attributes, uint32 time)
     else
     {
         uint32 player_attributes = r_u32(object + 108u);
-        uint32 position = ob_draft_scratch_acquire(12u);
-        sub_800453C4(r_u32(object + 44u), time, position);
-        w_u32(position + 4u, 0u);
+        SCENE_POSITION position = advance_node_position(r_u32(object + 44u), time);
+        position.y = 0;
         w_u32(player_attributes + 56u, 0u);
-        sub_800458B4(r_u32(object + 44u), position, time);
+        set_node_position(r_u32(object + 44u), position, time);
         uint32 target = r_u32(player_attributes + 92u);
         if (target != 0u)
         {
@@ -254,12 +255,12 @@ uint32 ob_game_800B1F9C(uint32 object, uint32 attributes, uint32 time)
         }
         else
         {
-            sub_80045A7C(r_u32(object + 44u), time);
-            ob_main_80045410(r_u32(object + 44u), position);
-            w_u32(position + 4u, 0u);
-            sub_80045A44(r_u32(object + 44u), position);
+            ob_set_object_time(r_u32(object + 44u), time);
+            SCENE_VELOCITY velocity = node_velocity(r_u32(object + 44u));
+            velocity.y = 0;
+            set_node_velocity(r_u32(object + 44u), velocity);
             ob_game_800B89D8(r_u32(object + 44u), 200u, time);
-            sub_80011984(0x80067588u, 128u, 15u, 15u, 256u, 0u, 0u);
+            sound_play_resource(0x80067588u, 128u, 15u, 15u, 256u, 0u, 0u);
             uint32 model = r_u32(r_u32(object + 136u) + 60u);
             if (r_s8(model + 52u) != 0)
             {
@@ -267,7 +268,6 @@ uint32 ob_game_800B1F9C(uint32 object, uint32 attributes, uint32 time)
                 ob_draft_unresolved_call(0x8004E680u, 1u, r_u32(r_u32(object + 140u) + 60u));
             }
         }
-        ob_draft_scratch_release(position);
     }
     uint32 result = r_u32(attributes);
     w_u32(result + 96u, time);

@@ -1,29 +1,34 @@
+#include "actor_slots.h"
+#include "session.h"
 #include "psx.h"
 #include "xport.h"
 #include "game_signatures.h"
 
-uint32 ob_game_80099514(uint32 object)
+uint32 apply_object_difficulty(uint32 object)
 {
     FUNCTION_MARKER(0x80099514u, "GAME.BIN");
     if (r_u32(object + 292u) == 255u)
         return 1u;
-    uint32 difficulty = r_u8(0x8006C22Cu);
+    uint32 difficulty = game_options.difficulty;
     if (difficulty == 0u || difficulty == 2u || difficulty == 3u)
     {
-        uint32 offset = (uint32)(sint32)r_s16(object + 326u) * 104u;
-        uint32 value = r_u16(0x800CBA46u + offset);
-        if (difficulty == 0u)
-            value >>= 1;
-        else if (difficulty == 2u)
-            value = (value * 3u) >> 1;
-        else
-            value <<= 1;
-        w_u16(0x800CBA46u + offset, value);
+        uint32 slot = (uint32)r_s16(object + 326u);
+        if (slot < ACTOR_SLOT_COUNT)
+        {
+            uint32 value = actor_slots[slot].health;
+            if (difficulty == 0u)
+                value >>= 1;
+            else if (difficulty == 2u)
+                value = (value * 3u) >> 1;
+            else
+                value <<= 1;
+            actor_slots[slot].health = (uint16)value;
+        }
     }
     uint32 fields = r_u32(object + 120u);
     if (fields == 0u)
         return 1u;
-    difficulty = r_u8(0x8006C22Cu);
+    difficulty = game_options.difficulty;
     if (difficulty == 1u)
         return 1u;
     if (difficulty == 0u)

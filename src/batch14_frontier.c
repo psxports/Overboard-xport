@@ -1,15 +1,6 @@
 #include "psx.h"
 #include "batch14_frontier.h"
 
-uint32 ob_set_audio_mode(uint32 mode)
-{
-    FUNCTION_MARKER(0x8001DF34u, "SLES_008.65");
-    uint32 enabled = r_u8(0x8006C00Cu);
-    if (enabled != 0u)
-        w_u8(0x8006C010u, mode);
-    return enabled;
-}
-
 uint32 ob_swap_bytes(uint32 value)
 {
     FUNCTION_MARKER(0x80020260u, "SLES_008.65");

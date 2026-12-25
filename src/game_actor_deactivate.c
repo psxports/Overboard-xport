@@ -1,3 +1,7 @@
+#include "sound.h"
+#include "scene_matrices.h"
+#include "actor_slots.h"
+#include "game_clock.h"
 #include "psx.h"
 #include "draft_signatures.h"
 #include "game_signatures.h"
@@ -39,7 +43,7 @@ uint32 ob_game_800AEFCC(uint32 descriptor)
     if (previous == descriptor)
     {
         uint32 next = r_u32(descriptor + 76);
-        result = r_u16(0x800C8364) - 1;
+        result = actor_schedule.linked_count - 1;
         w_u32(descriptor + 76, 0);
         w_u32(0x800C84EC, next);
     }
@@ -52,11 +56,11 @@ uint32 ob_game_800AEFCC(uint32 descriptor)
             if (result == 0) return result;
             previous = result;
         }
-        result = r_u16(0x800C8364) - 1;
+        result = actor_schedule.linked_count - 1;
         w_u32(previous + 76, r_u32(descriptor + 76));
         w_u32(descriptor + 76, 0);
     }
-    w_u16(0x800C8364, result);
+    actor_schedule.linked_count = (uint16)result;
     return result;
 }
 
@@ -74,7 +78,7 @@ uint32 ob_game_8009B0F0(uint32 descriptor)
         result = table + slot * 4;
         w_u32(result, 0);
         if (disabled == 0)
-            result = ob_draft_unresolved_call(0x800BA234, 3, r_u8(descriptor + 59), 2, r_u32(0x80077334));
+            result = ob_draft_unresolved_call(0x800BA234, 3, r_u8(descriptor + 59), 2, event_time_ms);
         return result;
     }
     uint32 previous = descriptor;
@@ -96,7 +100,7 @@ uint32 ob_game_800A0B6C(uint32 slot)
     if (slot == UINT32_MAX) return UINT32_MAX;
     uint32 descriptor = 0x800CBA00 + slot * 104;
     if (r_u32(descriptor + 72) != 0) ob_game_8009B0F0(descriptor);
-    return ob_game_800A0B38(descriptor);
+    return actor_slot_clear(descriptor);
 }
 
 /* These cleanup callsites do not consume an original return carrier */
@@ -174,7 +178,7 @@ uint32 ob_game_800BCAA0(uint32 object)
 uint32 ob_game_800BE25C(uint32 object)
 {
     FUNCTION_MARKER(0x800BE25C, "GAME.BIN");
-    sub_8001195C((uint32)(sint32)r_s16(object + 306));
+    sound_stop_voice((uint32)(sint32)r_s16(object + 306));
     w_u16(object + 306, UINT16_MAX);
     uint32 type = r_u32(object + 292);
     uint32 data, child, index;
@@ -233,7 +237,7 @@ uint32 ob_game_800BE25C(uint32 object)
         data = r_u32(object + 108);
         if (r_s16(data + 14) != -1)
         {
-            sub_8001195C((uint32)(sint32)r_s16(data + 14));
+            sound_stop_voice((uint32)(sint32)r_s16(data + 14));
             w_u16(data + 14, UINT16_MAX);
         }
         break;
@@ -267,20 +271,19 @@ uint32 ob_game_800BE25C(uint32 object)
     default:
         break;
     }
-    return sub_80012184();
+    return update_sound_voices();
 }
 
 uint32 ob_game_800AEB60(uint32 descriptor, uint32 time)
 {
     FUNCTION_MARKER(0x800AEB60, "GAME.BIN");
-    uint32 local = ob_draft_scratch_acquire(32);
     uint32 object = r_u32(descriptor + 80);
     w_u32(descriptor + 100, r_u32(object + 288));
-    sub_80045378(r_u32(object + 44), time, local);
-    w_u32(descriptor + 32, r_u32(local));
-    w_u32(descriptor + 36, r_u32(local + 4));
+    SCENE_POSITION snapshot = node_world_position(r_u32(object + 44), time);
+    w_u32(descriptor + 32, snapshot.x);
+    w_u32(descriptor + 36, snapshot.y);
     uint32 vertical_kind = r_u32(descriptor + 44) - 229;
-    w_u32(descriptor + 40, r_u32(local + 8));
+    w_u32(descriptor + 40, snapshot.z);
     if (vertical_kind < 2) w_u32(descriptor + 36, 0);
     uint32 type = r_u32(descriptor + 96);
     if ((type >= 2 && type <= 8) || type == 12 || (type >= 20 && type < 32))
@@ -290,7 +293,6 @@ uint32 ob_game_800AEB60(uint32 descriptor, uint32 time)
         if ((state == 3 || state == 1) && (r_u8(descriptor + 93) == 0 || r_u32(object + 292) == 6))
         {
             uint32 result = ob_game_800BCAA0(object);
-            ob_draft_scratch_release(local);
             return result;
         }
     }
@@ -310,17 +312,16 @@ uint32 ob_game_800AEB60(uint32 descriptor, uint32 time)
     {
         object = r_u32(descriptor + 80);
         w_u16(descriptor + 50, r_u16(r_u32(object + 48) + 160));
-        sub_80045A7C(r_u32(object + 44), time);
-        ob_main_80045410(r_u32(r_u32(descriptor + 80) + 44), local + 16);
+        ob_set_object_time(r_u32(object + 44), time);
+        SCENE_VELOCITY velocity = node_velocity(r_u32(r_u32(descriptor + 80) + 44));
         object = r_u32(descriptor + 80);
-        w_u32(descriptor + 60, r_u32(local + 16));
-        w_u32(descriptor + 64, r_u32(local + 24));
+        w_u32(descriptor + 60, velocity.x);
+        w_u32(descriptor + 64, velocity.z);
     }
     else
         object = r_u32(descriptor + 80);
     ob_game_800BCAD4(object);
     w_u8(descriptor + 92, 1);
     w_u32(descriptor + 80, 0);
-    ob_draft_scratch_release(local);
     return 1;
 }

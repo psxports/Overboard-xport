@@ -1,3 +1,5 @@
+#include "native_heap.h"
+#include "native_extra_signatures.h"
 #include "psx.h"
 #include "batch20_frontier.h"
 #include "draft_signatures.h"
@@ -43,19 +45,12 @@ uint32 ob_unbind_pool_head(uint32 cell)
     return head;
 }
 
-uint32 ob_set_callback_for_payload(uint32 payload, uint32 callback)
-{
-    FUNCTION_MARKER(0x80025624u, "SLES_008.65");
-    uint32 identifier = ob_memory_find_identifier(payload);
-    return ob_memory_set_slot_callback(identifier & 0xFFFFu, callback);
-}
-
 uint32 ob_init_effect_callbacks(void)
 {
     FUNCTION_MARKER(0x8004B6ACu, "SLES_008.65");
-    ob_memory_set_word_for_payload(0x80066A04u, 0x8004B7A0u);
-    ob_set_callback_for_payload(0x80066A04u, 0x8004B8ACu);
-    return ob_memory_set_tail_for_payload(0x80066A04u, 0x8004B98Cu);
+    register_resource_load(RESOURCE_EFFECT, load_effect_resource);
+    register_resource_release(RESOURCE_EFFECT, release_effect_resource);
+    return register_resource_relocation(RESOURCE_EFFECT, relocate_effect_resource);
 }
 
 void ob_effect_stub_result(void)

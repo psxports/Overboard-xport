@@ -1,3 +1,4 @@
+#include "fixed_angles.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -20,9 +21,9 @@ uint32 ob_game_80096244(uint32 owner, uint32 record, uint32 output,
     w_u16(output + 20u, type);
     uint32 object = ob_game_800BC3D8(owner, output, context);
     uint32 offset = ((r_u16(output + 16u) + 8u) >> 4) << 1;
-    uint32 sine = r_u16(0x8006C304u + offset);
+    uint32 sine = (uint16)angle_sine_q14[offset / 2];
     uint32 dx = distance * (uint32)((sint32)(sine << 16) >> 30);
-    uint32 cosine = r_u16(0x8006CB04u + offset);
+    uint32 cosine = (uint16)angle_sine_q14[ANGLE_QUARTER_SAMPLES + offset / 2];
     uint32 dz = distance * (uint32)((sint32)(cosine << 16) >> 30);
     w_u32(0x800C8490u, object);
     w_u32(output + 12u, r_u32(record + 12u));

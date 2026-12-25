@@ -1,23 +1,13 @@
+#include "game_signatures.h"
+#include "native_runtime.h"
+#include "session.h"
 #include "psx.h"
 #include "draft_signatures.h"
-
-uint32 ob_game_800A0BE8(void)
-{
-    FUNCTION_MARKER(0x800A0BE8u, "GAME.BIN");
-    uint32 record = 0x800CBA00u;
-    for (uint32 index = 0u; index < 400u; ++index)
-    {
-        /* TODO: Bind the observed GAME record reset helper */
-        ob_draft_unresolved_call(0x800A0B38u, 1u, record);
-        record += 104u;
-    }
-    return 0u;
-}
 
 uint32 ob_game_800A4A98(void)
 {
     FUNCTION_MARKER(0x800A4A98u, "GAME.BIN");
-    uint32 difficulty = r_u8(0x8006C22Cu);
+    uint32 difficulty = game_options.difficulty;
     w_u8(0x800D6766u, 0u);
     w_u8(0x800C61B1u, 0u);
     uint32 mask = 1u << (difficulty & 31u);
@@ -51,7 +41,7 @@ uint32 ob_game_800A4A34(void)
 uint32 ob_game_80092138(void)
 {
     FUNCTION_MARKER(0x80092138u, "GAME.BIN");
-    if (r_u8(0x8006C230u) != 1u)
+    if (game_session.player_count != 1u)
         return 1u;
     /* TODO: The original initializes only 24 bytes of this 28-byte descriptor */
     uint32 descriptor = ob_draft_scratch_acquire(28u);
@@ -63,25 +53,8 @@ uint32 ob_game_80092138(void)
     w_u16(descriptor + 22u, 0u);
     w_u16(descriptor + 16u, 0u);
     w_u16(descriptor + 18u, 0u);
-    /* TODO: Bind the observed GAME descriptor creation helper */
-    uint32 result = ob_draft_unresolved_call(0x800A50BCu, 1u, descriptor);
+    uint32 result = actor_spawn(descriptor);
+    ob_native_pump();
     ob_draft_scratch_release(descriptor);
     return result;
 }
-
-uint32 ob_game_800A0B38(uint32 record)
-{
-    FUNCTION_MARKER(0x800A0B38u, "GAME.BIN");
-    w_u32(record + 100u, 16u);
-    w_u32(record + 96u, 0u);
-    w_u32(record + 80u, 0u);
-    w_u16(record + 88u, 0xFFFFu);
-    w_u16(record + 68u, 0u);
-    w_u32(record + 76u, 0u);
-    w_u32(record + 16u, 0u);
-    w_u16(record + 26u, 0xFFFFu);
-    w_u32(record + 44u, 0u);
-    w_u16(record + 54u, 0xFFFFu);
-    return 0xFFFFu;
-}
-

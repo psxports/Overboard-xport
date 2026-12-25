@@ -1,3 +1,4 @@
+#include "game_random.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -53,7 +54,7 @@ void ob_game_80092C6C(uint32 time)
         uint32 mode = r_u8(node + 192u);
         if (mode == 16u)
         {
-            uint32 random = sub_8001B008();
+            uint32 random = continuous_random15();
             uint32 upper = r_u16(node + 182u);
             uint32 lower = r_u16(node + 180u);
             uint32 remainder = scene_tick_divide(random, upper - lower, 1);

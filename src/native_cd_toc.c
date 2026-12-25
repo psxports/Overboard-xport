@@ -1,3 +1,6 @@
+#include "sound.h"
+#include "draft_signatures.h"
+#include "native_runtime.h"
 #include "native_cd_toc.h"
 #include "psx.h"
 #include "psx_spu.h"
@@ -136,41 +139,217 @@ sint32 ob_native_cd_audio_track(void)
     return audio_track;
 }
 
-sint32 ob_native_cd_audio_call(uint32 command, uint32 parameter, uint32 response, uint32 *result)
+MUSIC_PLAYBACK music;
+
+sint32 music_read_toc(void)
+{
+    CdlLOC toc[100];
+    sint32 tracks = CdGetToc(toc);
+    if (tracks > 0)
+    {
+        for (sint32 i = 0; i <= tracks; ++i)
+        {
+            music.positions[i].minute = toc[i].minute;
+            music.positions[i].second = toc[i].second;
+            music.positions[i].sector = 0;
+        }
+    }
+    ob_native_pump();
+    music.tracks = tracks;
+    return tracks;
+}
+
+uint32 cd_command(uint8 command, void *parameter, sint32 blocking)
 {
     static sint32 pending_track;
+    uint32 result;
     if (command == 2u)
     {
-        CdlLOC toc[32];
+        CdlLOC toc[100];
         sint32 tracks = CdGetToc(toc);
         pending_track = 0;
-        if (!parameter || tracks != 31) return 0;
-        for (sint32 track = 2; track <= tracks; ++track)
+        if (parameter && tracks == 31)
         {
-            if (r_u8(parameter) == toc[track].minute && r_u8(parameter + 1u) == toc[track].second &&
-                (r_u8(parameter + 2u) == 0u || r_u8(parameter + 2u) == toc[track].sector))
+            const CdlLOC *position = parameter;
+            for (sint32 track = 2; track <= tracks; ++track)
             {
-                /* Original CdGetToc clears the sector byte; native music uses the converted track */
-                /* TODO Preserve subsecond audio position when the native CD API supports seeking */
-                pending_track = track;
-                if (response) w_u8(response, CdlComplete);
-                *result = 1u;
-                return 1;
+                if (position->minute == toc[track].minute && position->second == toc[track].second &&
+                    (position->sector == 0 || position->sector == toc[track].sector))
+                {
+                    pending_track = track;
+                    ob_native_pump();
+                    return 1;
+                }
             }
         }
     }
-    else if (command == 3u && !parameter && pending_track)
+    else if (command == CdlPlay && !parameter && pending_track)
     {
         sint32 track = pending_track;
-        *result = (uint32)CdPlay(1, &track, 0);
-        if (*result) audio_track = track;
-        if (response) w_u8(response, *result ? CdlComplete : CdlDiskError);
-        return 1;
+        result = (uint32)CdPlay(1, &track, 0);
+        if (result)
+            audio_track = track;
+        ob_native_pump();
+        return result;
     }
-    else if (command == 8u)
+    else if (command == CdlStop)
     {
         pending_track = 0;
         audio_track = 0;
     }
-    return 0;
+    if (blocking)
+        result = (uint32)CdControlB(command, parameter, NULL);
+    else
+        result = CD_cw(command, parameter, NULL, 0u) == 0;
+    ob_native_pump();
+    return result;
+}
+
+sint32 music_init(void)
+{
+    FUNCTION_MARKER(0x8001F874u, "SLES_008.65");
+    sint32 result = sound_settings.enabled;
+    if (result != 0)
+    {
+        cd_init();
+        uint8 mode = 5;
+        while (cd_command(CdlSetmode, &mode, 1) != 1)
+        {
+        }
+        while (music_read_toc() < 0)
+        {
+        }
+        music.enabled = 1;
+        SpuCommonAttr attr = {0};
+        attr.mask = 960;
+        attr.cd.mix = 1;
+        music.flags = 0;
+        music.repeat = 0;
+        attr.cd.reverb = 0;
+        attr.cd.volume.left = 0x7FFF;
+        attr.cd.volume.right = 0x7FFF;
+        SpuSetCommonAttr(&attr);
+        ob_native_pump();
+        result = sound_settings.reverb_reserved;
+        if (result != 0)
+        {
+            result = SpuSetReverb(1);
+            ob_native_pump();
+        }
+    }
+    return result;
+}
+
+sint32 music_play(sint32 track, sint32 repeat)
+{
+    FUNCTION_MARKER(0x8001F9B0u, "SLES_008.65");
+    if (!music.enabled)
+        return 0;
+    music_set_volume(127u);
+    if (track > music.tracks)
+        return 1;
+    if (track <= 0)
+        return 5;
+    uint8 mode = 5;
+    while (cd_command(CdlSetmode, &mode, 0) != 1)
+    {
+    }
+    while (cd_command(2, &music.positions[track], 1) != 1)
+    {
+    }
+    while (cd_command(CdlPlay, NULL, 1) != 1)
+    {
+    }
+    music.repeat = (uint8)repeat;
+    music.selected = track;
+    music.state = 1;
+    music.flags |= 2u;
+    return music.flags;
+}
+
+uint32 music_update(void)
+{
+    FUNCTION_MARKER(0x8001fc60u, "SLES_008.65");
+    if (!music.enabled)
+        return 0;
+    sint32 track = ob_native_cd_audio_track();
+    if (track <= 0 || track > 99)
+        ob_native_missing(0x8001FC60u, 1u, (uint32)track);
+    if (music.selected >= track)
+    {
+        music.flags |= 2u;
+        return music.flags;
+    }
+    if ((music.flags & 3u) == 3u)
+    {
+        music.flags &= 0xFDu;
+        ob_draft_unresolved_call(r_u32(0x80084A4C), 0u);
+    }
+    if (!music.repeat)
+        music_set_volume(0);
+    while (cd_command(2, &music.positions[music.selected], 0) != 1)
+    {
+    }
+    while (cd_command(CdlPlay, NULL, 0) != 1)
+    {
+    }
+    return 1;
+}
+
+uint32 music_pause_or_stop(void)
+{
+    FUNCTION_MARKER(0x8001FAC8, "SLES_008.65");
+    uint32 result = music.enabled;
+    if (result)
+    {
+        uint32 command = music.state == 1 ? 9 : 8;
+        while (cd_command(command, NULL, 1) != 1)
+        {
+        }
+        result = 2;
+        music.state = (uint8)(result);
+    }
+    return result;
+}
+
+uint32 music_pause(void)
+{
+    FUNCTION_MARKER(0x8001FB50, "SLES_008.65");
+    uint32 result = music.enabled;
+    if (result)
+    {
+        result = music.state;
+        if (result)
+        {
+            result = music.state;
+            if (result == 1)
+            {
+                while (cd_command(CdlPause, NULL, 1) != 1)
+                {
+                }
+                result = 2;
+                music.state = (uint8)(result);
+            }
+        }
+    }
+    return result;
+}
+
+uint32 music_resume(void)
+{
+    FUNCTION_MARKER(0x8001FBCC, "SLES_008.65");
+    uint32 result = music.enabled;
+    if (result)
+    {
+        result = music.state;
+        if (result == 2)
+        {
+            while (cd_command(CdlPlay, NULL, 1) != 1)
+            {
+            }
+            result = 1;
+            music.state = (uint8)(result);
+        }
+    }
+    return result;
 }

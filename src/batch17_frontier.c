@@ -1,3 +1,4 @@
+#include "fixed_angles.h"
 #include "psx.h"
 #include "batch17_frontier.h"
 
@@ -5,8 +6,8 @@ uint32 ob_angle_matrix14(uint32 angle, uint32 matrix)
 {
     FUNCTION_MARKER(0x80029E80u, "SLES_008.65");
     uint32 offset = (((angle & 0xFFFFu) + 8u) >> 4) << 1;
-    uint32 sine = r_u16(0x8006C304u + offset);
-    uint32 cosine = r_u16(0x8006CB04u + offset);
+    uint32 sine = (uint16)angle_sine_q14[offset / 2];
+    uint32 cosine = (uint16)angle_sine_q14[ANGLE_QUARTER_SAMPLES + offset / 2];
     w_u16(matrix, 0x4000u);
     w_u16(matrix + 2u, 0u);
     w_u16(matrix + 4u, 0u);
@@ -18,15 +19,6 @@ uint32 ob_angle_matrix14(uint32 angle, uint32 matrix)
     w_u16(matrix + 14u, sine);
     w_u16(matrix + 16u, cosine);
     return 0x4000u;
-}
-
-uint32 ob_random15(void)
-{
-    FUNCTION_MARKER(0x8001B008u, "SLES_008.65");
-    uint32 seed = r_u32(0x80066034u);
-    uint32 next = seed * 12345u + 1u;
-    w_u32(0x80066034u, next);
-    return next & 0x7FFFu;
 }
 
 uint32 ob_advance_object(uint32 object, uint32 time, uint32 incoming_result)

@@ -1,18 +1,19 @@
+#include "actor_slots.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "native_runtime.h"
 
-uint32 ob_game_800A5184(uint32 object, uint32 properties_value, uint32 record, uint32 limit)
+uint32 object_init_parameters(uint32 object, uint32 properties_value, uint32 record, uint32 limit)
 {
     FUNCTION_MARKER(0x800A5184u, "GAME.BIN");
-    uint32 serial = r_u32(0x800C9AB0u);
+    uint32 serial = actor_sequence.object_serial;
     w_u16(object + 308u, limit);
     w_u32(object + 288u, properties_value);
     w_u32(object + 128u, 0u);
     w_u16(object + 326u, 0xFFFFu);
     w_u16(object + 302u, serial);
     uint32 heading = r_u16(record + 16u);
-    w_u32(0x800C9AB0u, serial + 1u);
+    actor_sequence.object_serial = serial + 1u;
     uint32 object_type = r_u32(object + 292u);
     w_u16(object + 296u, heading);
     uint32 pitch = r_u16(record + 18u);

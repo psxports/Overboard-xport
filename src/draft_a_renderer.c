@@ -1,3 +1,5 @@
+#include "frame.h"
+#include "world_grid.h"
 #include "psx.h"
 #include "draft_signatures.h"
 
@@ -245,42 +247,42 @@ uint32 sub_8003584C(uint32 a1)
   v5 = 0;
   if (((r_u16((uint32)(((uint32)(a1) + (uint32)(4)))) & 0x10) != 0))
   {
-    if ((sint32)r_u32(0x80077350u))
+    if ((sint32)gpu_packets.order_slot)
     {
-      if (((sint32)r_u32(0x80077350u) == 2))
+      if (((sint32)gpu_packets.order_slot == 2))
       {
         v2 = 0;
-        v7 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)r_u32(0x80077630u)))) - (uint32)(2146924104));
-        v8 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)r_u32(0x80077630u)))) - (uint32)(2146922952));
-        v9 = (sint32)((uint32)(8) * (uint32)((sint32)r_u32(0x8007762cu)));
-        v10 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)r_u32(0x8007762cu)))) - (uint32)(2146921792));
+        v7 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)grid_view.row))) - (uint32)(2146924104));
+        v8 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)grid_view.row))) - (uint32)(2146922952));
+        v9 = (sint32)((uint32)(8) * (uint32)((sint32)grid_view.column));
+        v10 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)grid_view.column))) - (uint32)(2146921792));
         v11 = (sint32)(0u - (uint32)(2146925288));
         v383 = 2;
       }
       else
       {
         v383 = 8;
-        v7 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)r_u32(0x80077630u)))) - (uint32)(2146923720));
-        v8 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)r_u32(0x80077630u)))) - (uint32)(2146922568));
-        v9 = (sint32)((uint32)(8) * (uint32)((sint32)r_u32(0x8007762cu)));
-        v10 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)r_u32(0x8007762cu)))) - (uint32)(2146921408));
+        v7 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)grid_view.row))) - (uint32)(2146923720));
+        v8 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)grid_view.row))) - (uint32)(2146922568));
+        v9 = (sint32)((uint32)(8) * (uint32)((sint32)grid_view.column));
+        v10 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)grid_view.column))) - (uint32)(2146921408));
         v11 = (sint32)(0u - (uint32)(2146924904));
       }
     }
     else
     {
-      v7 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)r_u32(0x80077630u)))) - (uint32)(2146924488));
-      v8 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)r_u32(0x80077630u)))) - (uint32)(2146923336));
-      v9 = (sint32)((uint32)(8) * (uint32)((sint32)r_u32(0x8007762cu)));
-      v10 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)r_u32(0x8007762cu)))) - (uint32)(2146922176));
+      v7 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)grid_view.row))) - (uint32)(2146924488));
+      v8 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)grid_view.row))) - (uint32)(2146923336));
+      v9 = (sint32)((uint32)(8) * (uint32)((sint32)grid_view.column));
+      v10 = (sint32)((uint32)((sint32)((uint32)(8) * (uint32)((sint32)grid_view.column))) - (uint32)(2146922176));
       v11 = (sint32)(0u - (uint32)(2146925672));
       v383 = 8;
     }
     v12 = (sint32)((uint32)(v9) + (uint32)(v11));
-    w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(7))), (r_u32((uint32)(v7)) && (r_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6)))) == (sint32)((uint32)((sint32)r_u32(0x8007762cu)) - (uint32)(1)))));
-    w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(7))), (r_u32((uint32)(v8)) && (r_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6)))) == (sint32)((uint32)((sint32)r_u32(0x8007762cu)) + (uint32)(1)))));
-    w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(7))), (r_u32((uint32)(v10)) && (r_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6)))) == (sint32)((uint32)((sint32)r_u32(0x80077630u)) - (uint32)(1)))));
-    w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(7))), (r_u32((uint32)(v12)) && (r_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6)))) == (sint32)((uint32)((sint32)r_u32(0x80077630u)) + (uint32)(1)))));
+    w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(7))), (r_u32((uint32)(v7)) && (r_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6)))) == (sint32)((uint32)((sint32)grid_view.column) - (uint32)(1)))));
+    w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(7))), (r_u32((uint32)(v8)) && (r_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6)))) == (sint32)((uint32)((sint32)grid_view.column) + (uint32)(1)))));
+    w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(7))), (r_u32((uint32)(v10)) && (r_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6)))) == (sint32)((uint32)((sint32)grid_view.row) - (uint32)(1)))));
+    w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(7))), (r_u32((uint32)(v12)) && (r_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6)))) == (sint32)((uint32)((sint32)grid_view.row) + (uint32)(1)))));
     if ((v2 == 2))
     {
       v15 = v7;
@@ -386,15 +388,15 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v8, v26, v383);
         v27 = (uint32)(((uint32)(r_u32((uint32)(v8))) + (uint32)((sint32)((uint32)(4) * (uint32)(v26)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)grid_view.row);
       else
-        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)grid_view.column);
         ob_draft_unresolved_call(0x800357dcu, 3u, v10, ((uint32)(((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(86))))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(87)))))), v383);
         v28 = (uint32)(((uint32)(r_u32((uint32)(v10))) + (uint32)((sint32)((uint32)(4) * (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80)))))))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)grid_view.column);
       else
-        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)grid_view.row);
         v29 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(80)))))
       {
@@ -427,9 +429,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v12, v35, v383);
         v36 = (uint32)(((uint32)(r_u32((uint32)(v12))) + (uint32)((sint32)((uint32)(4) * (uint32)(v35)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)grid_view.column);
       else
-        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)grid_view.row);
         v37 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(82))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(82)))))
       {
@@ -462,9 +464,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v7, v43, v383);
         v44 = (uint32)(((uint32)(r_u32((uint32)(v7))) + (uint32)((sint32)((uint32)(4) * (uint32)(v43)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)grid_view.row);
       else
-        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)grid_view.column);
         v45 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(84))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(84)))))
       {
@@ -572,9 +574,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v10, ((uint32)(((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(86))))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(87)))))), v383);
         v71 = (uint32)(((uint32)(r_u32((uint32)(v10))) + (uint32)((sint32)((uint32)(4) * (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80)))))))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)grid_view.column);
       else
-        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)grid_view.row);
         v72 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(80)))))
       {
@@ -593,9 +595,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v12, v76, v383);
         v77 = (uint32)(((uint32)(r_u32((uint32)(v12))) + (uint32)((sint32)((uint32)(4) * (uint32)(v76)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)grid_view.column);
       else
-        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)grid_view.row);
         v78 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(82))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(83))))));
         v79 = (sint32)((uint32)(v78) - (uint32)(1));
         if (v78)
@@ -614,9 +616,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v7, v82, v383);
         v83 = (uint32)(((uint32)(r_u32((uint32)(v7))) + (uint32)((sint32)((uint32)(4) * (uint32)(v82)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)grid_view.row);
       else
-        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)grid_view.column);
         v84 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(84))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(84)))))
       {
@@ -748,15 +750,15 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v8, v112, v383);
         v113 = (uint32)(((uint32)(r_u32((uint32)(v8))) + (uint32)((sint32)((uint32)(4) * (uint32)(v112)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)grid_view.row);
       else
-        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)grid_view.column);
         ob_draft_unresolved_call(0x800357dcu, 3u, v10, ((uint32)(((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(86))))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(87)))))), v383);
         v114 = (uint32)(((uint32)(r_u32((uint32)(v10))) + (uint32)((sint32)((uint32)(4) * (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80)))))))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)grid_view.column);
       else
-        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)grid_view.row);
         v115 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(80)))))
       {
@@ -803,9 +805,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v7, v125, v383);
         v126 = (uint32)(((uint32)(r_u32((uint32)(v7))) + (uint32)((sint32)((uint32)(4) * (uint32)(v125)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)grid_view.row);
       else
-        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)grid_view.column);
         v127 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(84))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(84)))))
       {
@@ -925,9 +927,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v10, ((uint32)(((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(86))))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(87)))))), v383);
         v242 = (uint32)(((uint32)(r_u32((uint32)(v10))) + (uint32)((sint32)((uint32)(4) * (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80)))))))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)grid_view.column);
       else
-        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)grid_view.row);
         v243 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(80)))))
       {
@@ -946,9 +948,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v7, v247, v383);
         v248 = (uint32)(((uint32)(r_u32((uint32)(v7))) + (uint32)((sint32)((uint32)(4) * (uint32)(v247)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)grid_view.row);
       else
-        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)grid_view.column);
         v249 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(84))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(85))))));
         v250 = (sint32)((uint32)(v249) - (uint32)(1));
         if (v249)
@@ -1066,15 +1068,15 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v8, v155, v383);
         v156 = (uint32)(((uint32)(r_u32((uint32)(v8))) + (uint32)((sint32)((uint32)(4) * (uint32)(v155)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)grid_view.row);
       else
-        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)grid_view.column);
         ob_draft_unresolved_call(0x800357dcu, 3u, v10, ((uint32)(((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(86))))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(87)))))), v383);
         v157 = (uint32)(((uint32)(r_u32((uint32)(v10))) + (uint32)((sint32)((uint32)(4) * (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80)))))))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)grid_view.column);
       else
-        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)grid_view.row);
         v158 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(80)))))
       {
@@ -1107,9 +1109,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v12, v164, v383);
         v165 = (uint32)(((uint32)(r_u32((uint32)(v12))) + (uint32)((sint32)((uint32)(4) * (uint32)(v164)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)grid_view.column);
       else
-        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)grid_view.row);
         v166 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(82))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(82)))))
       {
@@ -1247,15 +1249,15 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v8, v281, v383);
         v282 = (uint32)(((uint32)(r_u32((uint32)(v8))) + (uint32)((sint32)((uint32)(4) * (uint32)(v281)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)grid_view.row);
       else
-        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)grid_view.column);
         ob_draft_unresolved_call(0x800357dcu, 3u, v10, ((uint32)(((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(86))))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(87)))))), v383);
         v283 = (uint32)(((uint32)(r_u32((uint32)(v10))) + (uint32)((sint32)((uint32)(4) * (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80)))))))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)grid_view.column);
       else
-        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v10) + (uint32)(6))), (sint32)grid_view.row);
         v284 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(80)))))
       {
@@ -1394,9 +1396,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v8, v202, v383);
         v203 = (uint32)(((uint32)(r_u32((uint32)(v8))) + (uint32)((sint32)((uint32)(4) * (uint32)(v202)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)grid_view.row);
       else
-        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)grid_view.column);
         v204 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(81))))));
         v205 = (sint32)((uint32)(v204) - (uint32)(1));
         if (v204)
@@ -1415,9 +1417,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v12, v208, v383);
         v209 = (uint32)(((uint32)(r_u32((uint32)(v12))) + (uint32)((sint32)((uint32)(4) * (uint32)(v208)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)grid_view.column);
       else
-        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)grid_view.row);
         v210 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(82))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(82)))))
       {
@@ -1450,9 +1452,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v7, v216, v383);
         v217 = (uint32)(((uint32)(r_u32((uint32)(v7))) + (uint32)((sint32)((uint32)(4) * (uint32)(v216)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)grid_view.row);
       else
-        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)grid_view.column);
         v218 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(84))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(84)))))
       {
@@ -1570,9 +1572,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v12, v363, v383);
         v364 = (uint32)(((uint32)(r_u32((uint32)(v12))) + (uint32)((sint32)((uint32)(4) * (uint32)(v363)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)grid_view.column);
       else
-        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)grid_view.row);
         v365 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(82))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(83))))));
         v366 = (sint32)((uint32)(v365) - (uint32)(1));
         if (v365)
@@ -1591,9 +1593,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v7, v369, v383);
         v370 = (uint32)(((uint32)(r_u32((uint32)(v7))) + (uint32)((sint32)((uint32)(4) * (uint32)(v369)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)grid_view.row);
       else
-        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v7) + (uint32)(6))), (sint32)grid_view.column);
         v371 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(84))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(84)))))
       {
@@ -1725,9 +1727,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v8, v328, v383);
         v329 = (uint32)(((uint32)(r_u32((uint32)(v8))) + (uint32)((sint32)((uint32)(4) * (uint32)(v328)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)grid_view.row);
       else
-        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v8) + (uint32)(6))), (sint32)grid_view.column);
         v330 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(80))))) + (uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(81))))));
         v331 = (sint32)((uint32)(v330) - (uint32)(1));
         if (v330)
@@ -1746,9 +1748,9 @@ uint32 sub_8003584C(uint32 a1)
         ob_draft_unresolved_call(0x800357dcu, 3u, v12, v334, v383);
         v335 = (uint32)(((uint32)(r_u32((uint32)(v12))) + (uint32)((sint32)((uint32)(4) * (uint32)(v334)))));
         if (((v2 & 1) != 0))
-        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)r_u32(0x8007762cu));
+        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)grid_view.column);
       else
-        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)r_u32(0x80077630u));
+        w_u8((uint32)((sint32)((uint32)(v12) + (uint32)(6))), (sint32)grid_view.row);
         v336 = ((uint32)(r_u8((uint32)(((uint32)(a1) + (uint32)(82))))) - (uint32)(1));
         if (r_u8((uint32)(((uint32)(a1) + (uint32)(82)))))
       {

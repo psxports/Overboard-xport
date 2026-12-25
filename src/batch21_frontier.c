@@ -1,3 +1,4 @@
+#include "game_clock.h"
 #include "psx.h"
 #include "batch21_frontier.h"
 #include "batch5_frontier.h"
@@ -242,6 +243,6 @@ uint32 ob_init_effect_object_list(void)
 {
     FUNCTION_MARKER(0x80045D44u, "SLES_008.65");
     uint32 result = ob_init_object_list(0x800896F0u);
-    w_u32(0x80077334u, 0u);
+    event_time_ms = 0u;
     return result;
 }

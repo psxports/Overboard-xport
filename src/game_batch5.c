@@ -1,24 +1,35 @@
+#include "sound.h"
+#include "actor_slots.h"
+#include "world_grid.h"
+#include "boss_turrets.h"
+#include "scene_matrices.h"
+#include "game_random.h"
+#include "session.h"
+#include "native_runtime.h"
+#include "game_clock.h"
+#include "controls.h"
+#include "frame.h"
+#include "fixed_angles.h"
 #include "xport.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "native_extra_signatures.h"
 #include "draft_signatures.h"
-#include "movie_player.h"
 
 uint32 ob_game_8009C9E0(uint32 object, uint32 record, uint32 time)
 {
     FUNCTION_MARKER(0x8009C9E0, "GAME.BIN");
     uint32 source = r_u32(record + 52);
-    sub_80045A7C(r_u32(object + 44), time);
+    ob_set_object_time(r_u32(object + 44), time);
     uint32 flags = r_u32(record + 28);
     if (flags & 0x10804400)
     {
-        ob_main_80011A24(0x80066304, 128, 256, r_u32(object + 44), time, 0);
+        sound_play_at_node(0x80066304, 128, 256, r_u32(object + 44), time, 0);
         if (r_u32(object + 288) == 6) w_u32(object + 288, 4);
         if (r_u32(object + 132))
         {
             uint32 slot = (uint32)(sint32)r_s16(object + 326);
-            if (r_u16(0x800CBA46 + slot * 104))
+            if (actor_slot_at(slot)->health)
             {
                 uint32 rate = ob_game_800B8FBC(object, r_u32(record + 52));
                 if (ob_game_800A52C4(object, (uint32)(sint32)(sint16)rate, 0xFFFFFFFF))
@@ -29,10 +40,10 @@ uint32 ob_game_8009C9E0(uint32 object, uint32 record, uint32 time)
                     uint32 health = ob_game_800901A8(r_u32(parent + 292));
                     parent = r_u32(object + 132);
                     health &= 0xFFFF;
-                    w_u32(0x800D6498, health);
-                    w_u32(0x800C835C, health);
+                    level_hud.maximum_health = health;
+                    level_hud.health = health;
                     slot = (uint32)(sint32)r_s16(parent + 326);
-                    w_u16(0x800CBA46 + slot * 104, health * 2);
+                    actor_slot_at(slot)->health = (uint16)(health * 2);
                 }
             }
         }
@@ -40,7 +51,7 @@ uint32 ob_game_8009C9E0(uint32 object, uint32 record, uint32 time)
     }
     if (!(flags & 0x8020)) return (uint32)sub_80047FF0(record);
     uint32 slot = (uint32)(sint32)r_s16(object + 326);
-    if (r_u16(0x800CBA46 + slot * 104))
+    if (actor_slot_at(slot)->health)
     {
         ob_game_800A2AEC(object, source, 1500, time);
         w_u32(r_u32(source + 124) + 8, time + 500);
@@ -51,13 +62,13 @@ uint32 ob_game_8009C9E0(uint32 object, uint32 record, uint32 time)
         w_u32(r_u32(source + 124) + 8, time + 100);
     }
     slot = (uint32)(sint32)r_s16(object + 326);
-    if (r_u16(0x800CBA46 + slot * 104))
+    if (actor_slot_at(slot)->health)
     {
         slot = (uint32)(sint32)r_s16(source + 326);
-        if (r_u16(0x800CBA46 + slot * 104)) ob_game_800A52C4(source, 64, 0xFFFFFFFF);
+        if (actor_slot_at(slot)->health) ob_game_800A52C4(source, 64, 0xFFFFFFFF);
     }
     sub_80047FF0(record);
-    return sub_80045A44(r_u32(object + 44), 0x8006C160);
+    return set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){0});
 }
 
 uint32 ob_game_800A7440(uint32 object, uint32 record, uint32 time)
@@ -69,47 +80,45 @@ uint32 ob_game_800A7440(uint32 object, uint32 record, uint32 time)
     {
         sub_80047FF0(record);
         uint32 slot = (uint32)(sint32)r_s16(source + 326);
-        if (r_u16(0x800CBA46 + slot * 104)) ob_game_800A52C4(source, 64, 0xFFFFFFFF);
-        ob_main_80011A24(0x800663DC, 128, 256, r_u32(object + 44), time, 0);
+        if (actor_slot_at(slot)->health) ob_game_800A52C4(source, 64, 0xFFFFFFFF);
+        sound_play_at_node(0x800663DC, 128, 256, r_u32(object + 44), time, 0);
         slot = (uint32)(sint32)r_s16(source + 326);
-        if (r_u16(0x800CBA46 + slot * 104))
+        if (actor_slot_at(slot)->health)
         {
-            sub_80045A7C(r_u32(object + 44), time);
+            ob_set_object_time(r_u32(object + 44), time);
             uint32 first = sub_80045464(r_u32(source + 44), time);
             uint32 second = sub_80045464(r_u32(object + 44), time);
-            uint32 locals = ob_draft_scratch_acquire(24);
             uint32 first_z = r_u32(first + 8);
             uint32 second_z = r_u32(second + 8);
             uint32 first_x = r_u32(first);
             uint32 second_x = r_u32(second);
-            sub_80028280((sint32)(first_z - second_z), (sint32)(first_x - second_x), locals, locals + 4);
+            POLAR_VECTOR polar = vector_polar((sint32)(first_z - second_z), (sint32)(first_x - second_x));
             if ((sint32)time < (sint32)(r_u32(source + 280) + 250) && r_u16(source + 300) == r_u16(object + 302))
             {
                 uint32 data = r_u32(source + 124);
                 w_u32(data, r_u32(data) + 1000);
-                sub_80045A44(r_u32(object + 44), 0x8006C160);
+                set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){0});
             }
             else
             {
                 uint32 data = r_u32(source + 124);
-                sint32 angle = r_s16(locals);
+                sint32 angle = (sint16)polar.angle;
                 sint32 previous = r_s16(data + 4);
                 uint32 difference = (uint32)(angle - previous < 0 ? previous - angle : angle - previous) & 0xFFFF;
                 if (difference < 0x4000)
                 {
                     data = r_u32(source + 124);
-                    w_u16(data + 4, r_u16(locals));
+                    w_u16(data + 4, polar.angle);
                     w_u32(r_u32(source + 124), 5000);
                 }
                 else
                 {
-                    uint32 heading = r_u16(locals);
+                    uint32 heading = polar.angle;
                     data = r_u32(source + 124);
                     w_u16(data + 4, heading - 0x8000);
                     w_u32(r_u32(source + 124), (uint32)-5000);
                 }
             }
-            ob_draft_scratch_release(locals);
         }
         uint32 result = time + 250;
         w_u32(r_u32(source + 124) + 8, result);
@@ -118,7 +127,7 @@ uint32 ob_game_800A7440(uint32 object, uint32 record, uint32 time)
     if (flags & 0x20)
     {
         sub_80047FF0(record);
-        ob_main_80011A24(0x800663DC, 128, 256, r_u32(object + 44), time, 0);
+        sound_play_at_node(0x800663DC, 128, 256, r_u32(object + 44), time, 0);
         w_u32(object + 280, time);
         uint32 result = r_u16(source + 302);
         w_u16(object + 300, result);
@@ -127,71 +136,6 @@ uint32 ob_game_800A7440(uint32 object, uint32 record, uint32 time)
     return (uint32)sub_80047FF0(record);
 }
 
-uint32 ob_main_8002C7D8(void)
-{
-    FUNCTION_MARKER(0x8002C7D8, "SLES_008.65");
-    uint32 viewport = r_u32(0x800773AC);
-    uint32 camera = r_u32(0x8007741C);
-    w_u32(0x80077504, 0x8002CF44);
-    w_u32(viewport + 12, 256);
-    w_u32(viewport, 384);
-    w_u32(viewport + 4, 240);
-    w_u32(viewport + 8, 384);
-    w_u32(camera, 0);
-    w_u32(camera + 4, viewport);
-    w_u32(camera + 8, 0);
-    w_u32(camera + 12, 0);
-    w_u32(camera + 16, 1);
-    w_u32(camera + 20, 0);
-    uint32 primitive = ob_draft_scratch_acquire(24);
-    ob_draft_unresolved_call(0x8005BAE8, 1, primitive);
-    w_u8(primitive + 4, 0);
-    w_u8(primitive + 5, 0);
-    w_u8(primitive + 6, 0);
-    w_u16(primitive + 8, 0);
-    w_u16(primitive + 10, 0);
-    w_u16(primitive + 12, 384);
-    w_u16(primitive + 14, 0);
-    w_u16(primitive + 16, 0);
-    w_u16(primitive + 18, 240);
-    w_u16(primitive + 20, 384);
-    w_u16(primitive + 22, 240);
-    w_u32(0x8007737C, 0x80086AD8);
-    ob_draft_unresolved_call(0x8005C954, 2, 0x80086B48, 8);
-    w_u32(0x8007737C, 0x80086A48);
-    ob_draft_unresolved_call(0x8005C954, 2, 0x80086AB8, 8);
-    ob_draft_unresolved_call(0x8005C064, 1, 0);
-    ob_draft_unresolved_call(0x8005ABC0, 5, 0x80086A48, 0, 0, 384, 240);
-    ob_draft_unresolved_call(0x8005AC90, 5, 0x80086AA4, 0, 240, 384, 240);
-    ob_draft_unresolved_call(0x8005ABC0, 5, 0x80086AD8, 0, 240, 384, 240);
-    ob_draft_unresolved_call(0x8005AC90, 5, 0x80086B34, 0, 0, 384, 240);
-    w_u32(0x800775DC, 384);
-    w_u32(0x800775E0, 0);
-    w_u32(0x80077370, 384);
-    w_u32(0x80077378, 0);
-    ob_draft_unresolved_call(0x8005AD0C, 2, 960, 256);
-    uint32 font = ob_draft_unresolved_call(0x8005ADB0, 6, 26, 32, 256, 200, 0, 512);
-    ob_draft_unresolved_call(0x8005ACCC, 1, font);
-    ob_draft_unresolved_call(0x8005C504, 1, 0);
-    ob_draft_unresolved_call(0x80059CA8, 1, 0);
-    ob_draft_unresolved_call(0x8005B994, 2, r_u32(0x8007737C) + 112, primitive);
-    ob_draft_unresolved_call(0x8005CB78, 1, 0x80086A48);
-    ob_draft_unresolved_call(0x8005CB04, 1, r_u32(0x8007737C) + 112);
-    ob_draft_unresolved_call(0x8005C504, 1, 0);
-    ob_draft_unresolved_call(0x8005CB78, 1, 0x80086AD8);
-    ob_draft_unresolved_call(0x8005CB04, 1, r_u32(0x8007737C) + 112);
-    ob_draft_unresolved_call(0x8005C504, 1, 0);
-    w_u32(0x8007737C, 0x80086AD8);
-    ob_draft_unresolved_call(0x8005C954, 2, 0x80086B48, 8);
-    w_u32(0x8007737C, 0x80086A48);
-    ob_draft_unresolved_call(0x8005C954, 2, 0x80086AB8, 8);
-    ob_draft_unresolved_call(0x8005C468, 1, 1);
-    ob_draft_unresolved_call(0x8005CD50, 1, 0x80086AA4);
-    ob_draft_unresolved_call(0x8005CB78, 1, 0x80086A48);
-    w_u32(0x800773D0, 0);
-    ob_draft_scratch_release(primitive);
-    return 0xFFFFFFFF;
-}
 
 uint32 ob_game_800966EC(uint32 object, uint32 requested, uint32 time)
 {
@@ -211,7 +155,7 @@ uint32 ob_game_800966EC(uint32 object, uint32 requested, uint32 time)
         if (active) sub_80045F20(object + 64);
         ob_game_800C0744(object, 0, time);
         w_u32(object + 288, requested);
-        return ob_main_80011A24(0x8006649C, 128, 256, r_u32(object + 44), time, 0);
+        return sound_play_at_node(0x8006649C, 128, 256, r_u32(object + 44), time, 0);
     }
     uint32 parent = r_u32(data);
     uint32 position = sub_80045464(r_u32(parent + 44), time);
@@ -240,7 +184,7 @@ uint32 ob_game_800966EC(uint32 object, uint32 requested, uint32 time)
             ob_game_800C0744(object, 0, time);
             w_u32(object + 288, requested);
         }
-        return ob_main_80011A24(0x8006649C, 128, 256, r_u32(object + 44), time, 0);
+        return sound_play_at_node(0x8006649C, 128, 256, r_u32(object + 44), time, 0);
     }
     uint32 active = r_u32(object + 64);
     w_u16(object + 308, 25);
@@ -261,7 +205,7 @@ uint32 ob_main_8002DF2C(uint32 matrix, uint32 angles, uint32 local)
     FUNCTION_MARKER(0x8002DF2C, "SLES_008.65");
     uint32 index = (r_u16(angles) + 8) >> 4;
     uint32 a = (uint32)(sint32)r_s16(matrix);
-    uint32 cosine = (uint32)(sint32)r_s16(0x8006CB04 + index * 2);
+    uint32 cosine = (uint32)(sint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + index];
     uint32 b;
     uint32 sine;
     uint32 c;
@@ -271,7 +215,7 @@ uint32 ob_main_8002DF2C(uint32 matrix, uint32 angles, uint32 local)
     uint32 result;
     if (local)
     {
-        sine = (uint32)(sint32)r_s16(0x8006C304 + index * 2);
+        sine = (uint32)(sint32)angle_sine_q14[index];
         b = (uint32)(sint32)r_s16(matrix + 12);
         c = (uint32)(sint32)r_s16(matrix + 2);
         d = (uint32)(sint32)r_s16(matrix + 14);
@@ -287,7 +231,7 @@ uint32 ob_main_8002DF2C(uint32 matrix, uint32 angles, uint32 local)
     else
     {
         b = (uint32)(sint32)r_s16(matrix + 4);
-        sine = (uint32)(sint32)r_s16(0x8006C304 + index * 2);
+        sine = (uint32)(sint32)angle_sine_q14[index];
         c = (uint32)(sint32)r_s16(matrix + 6);
         d = (uint32)(sint32)r_s16(matrix + 10);
         e = (uint32)(sint32)r_s16(matrix + 12);
@@ -311,9 +255,9 @@ uint32 ob_main_8002E2BC(uint32 matrix, uint32 angles, uint32 local)
     if (local)
     {
         uint32 a = (uint32)(sint32)r_s16(matrix + 6);
-        uint32 cosine = (uint32)(sint32)r_s16(0x8006CB04 + index * 2);
+        uint32 cosine = (uint32)(sint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + index];
         uint32 b = (uint32)(sint32)r_s16(matrix + 12);
-        uint32 sine = (uint32)(sint32)r_s16(0x8006C304 + index * 2);
+        uint32 sine = (uint32)(sint32)angle_sine_q14[index];
         uint32 c = (uint32)(sint32)r_s16(matrix + 8);
         uint32 d = (uint32)(sint32)r_s16(matrix + 14);
         uint32 e = (uint32)(sint32)r_s16(matrix + 10);
@@ -328,8 +272,8 @@ uint32 ob_main_8002E2BC(uint32 matrix, uint32 angles, uint32 local)
     else
     {
         uint32 a = (uint32)(sint32)r_s16(matrix + 2);
-        uint32 cosine = (uint32)(sint32)r_s16(0x8006CB04 + index * 2);
-        uint32 sine = (uint32)(sint32)r_s16(0x8006C304 + index * 2);
+        uint32 cosine = (uint32)(sint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + index];
+        uint32 sine = (uint32)(sint32)angle_sine_q14[index];
         uint32 b = (uint32)(sint32)r_s16(matrix + 4);
         uint32 c = (uint32)(sint32)r_s16(matrix + 8);
         uint32 d = (uint32)(sint32)r_s16(matrix + 10);
@@ -350,17 +294,13 @@ uint32 ob_game_8009C018(uint32 object, uint32 record, uint32 time)
 {
     FUNCTION_MARKER(0x8009C018, "GAME.BIN");
     uint32 source = r_u32(record + 52);
-    sub_80045A7C(r_u32(object + 44), time);
+    ob_set_object_time(r_u32(object + 44), time);
     uint32 flags = r_u32(record + 28);
     if (flags & 0x10904400)
     {
         uint32 slot = (uint32)(sint32)r_s16(object + 326);
-        if (!r_u16(0x800CBA46 + slot * 104)) return (uint32)sub_80047FF0(record);
-        uint32 first = r_u16(0x800D6590);
-        uint32 second = r_u16(0x800D6592);
-        uint32 third = r_u16(0x800D6594);
-        uint32 fourth = r_u16(0x800D6596);
-        if (first | second | third | fourth) return (uint32)sub_80047FF0(record);
+        if (!actor_slot_at(slot)->health) return (uint32)sub_80047FF0(record);
+        if (boss_turrets_alive()) return (uint32)sub_80047FF0(record);
         source = r_u32(record + 52);
         sint32 rate = (sint16)ob_game_800B8FBC(object, source);
         sint32 kind = r_s16(source + 132);
@@ -368,9 +308,9 @@ uint32 ob_game_8009C018(uint32 object, uint32 record, uint32 time)
         else if (kind == 4) rate /= 4;
         ob_game_800A52C4(object, (uint32)(sint32)(sint16)rate, 0xFFFFFFFF);
         slot = (uint32)(sint32)r_s16(object + 326);
-        uint32 total = r_u32(0x800C835C);
-        uint32 health = r_u16(0x800CBA46 + slot * 104);
-        w_u32(0x800C835C, total - ((uint32)rate << 6));
+        uint32 total = level_hud.health;
+        uint32 health = actor_slot_at(slot)->health;
+        level_hud.health = total - ((uint32)rate << 6);
         if (!health)
         {
             uint32 x = r_u32(0x8008D874);
@@ -380,12 +320,12 @@ uint32 ob_game_8009C018(uint32 object, uint32 record, uint32 time)
             w_u32(vector, x);
             w_u32(vector + 4, y);
             w_u32(vector + 8, z);
-            sub_80045A44(r_u32(object + 44), 0x8006C160);
+            set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){0});
             uint32 node = (uint32)sub_800437C4(r_u32(r_u32(object + 44) + 12), 66002);
-            sub_80045A7C(node, time);
-            sub_80045A44(node, vector);
+            ob_set_object_time(node, time);
+            set_node_velocity(node, (SCENE_VELOCITY){r_u32(vector), r_u32(vector + 4), r_u32(vector + 8)});
             ob_draft_scratch_release(vector);
-            ob_main_80011A24(0x800666C4, 255, 256, r_u32(object + 44), time, 0);
+            sound_play_at_node(0x800666C4, 255, 256, r_u32(object + 44), time, 0);
             w_u32(object + 288, 3);
             w_u32(object + 316, time + 2666);
         }
@@ -394,10 +334,10 @@ uint32 ob_game_8009C018(uint32 object, uint32 record, uint32 time)
     if (flags & 0x8020)
     {
         uint32 slot = (uint32)(sint32)r_s16(object + 326);
-        if (r_u16(0x800CBA46 + slot * 104))
+        if (actor_slot_at(slot)->health)
         {
             slot = (uint32)(sint32)r_s16(source + 326);
-            if (r_u16(0x800CBA46 + slot * 104)) ob_game_800A52C4(source, 10, 0xFFFFFFFF);
+            if (actor_slot_at(slot)->health) ob_game_800A52C4(source, 10, 0xFFFFFFFF);
         }
     }
     return (uint32)sub_80047FF0(record);
@@ -412,23 +352,23 @@ uint32 ob_game_800AA390(uint32 object, uint32 record, uint32 time)
     uint32 parent = r_u32(data);
     if (flags & 0x8020)
     {
-        sub_80045A7C(r_u32(source + 44), time);
-        sub_80045A7C(r_u32(object + 44), time);
+        ob_set_object_time(r_u32(source + 44), time);
+        ob_set_object_time(r_u32(object + 44), time);
         w_u32(object + 280, time);
         w_u16(object + 300, r_u16(source + 302));
         if ((sint32)time < (sint32)(r_u32(source + 280) + 50))
         {
             w_u32(r_u32(source + 124), 0);
             uint32 slot = (uint32)(sint32)r_s16(parent + 326);
-            if (!r_u16(0x800CBA46 + slot * 104)) sub_80046544(r_u32(object + 52));
+            if (!actor_slot_at(slot)->health) sub_80046544(r_u32(object + 52));
         }
         else
         {
             uint32 slot = (uint32)(sint32)r_s16(parent + 326);
-            if (r_u16(0x800CBA46 + slot * 104))
+            if (actor_slot_at(slot)->health)
             {
                 slot = (uint32)(sint32)r_s16(source + 326);
-                if (r_u16(0x800CBA46 + slot * 104)) ob_game_800A52C4(source, 8, 0xFFFFFFFF);
+                if (actor_slot_at(slot)->health) ob_game_800A52C4(source, 8, 0xFFFFFFFF);
             }
             else
             {
@@ -439,19 +379,19 @@ uint32 ob_game_800AA390(uint32 object, uint32 record, uint32 time)
         w_u32(source + 280, time);
         w_u16(source + 300, r_u16(object + 302));
         sub_80047FF0(record);
-        return sub_80045A44(r_u32(object + 44), 0x8006C160);
+        return set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){0});
     }
     if (!(flags & 0x10804400)) return (uint32)sub_80047FF0(record);
     sub_80047FF0(record);
     uint32 slot = (uint32)(sint32)r_s16(parent + 326);
-    uint32 health = r_u16(0x800CBA46 + slot * 104);
+    uint32 health = actor_slot_at(slot)->health;
     if (!health) return health;
     /* Original reads the collision record again after releasing it */
     sint32 rate = (sint16)ob_game_800B8FBC(object, r_u32(record + 52));
-    w_u32(0x800C835C, r_u32(0x800C835C) - ((uint32)rate << 6));
+    level_hud.health = level_hud.health - ((uint32)rate << 6);
     if (ob_game_800A52C4(parent, (uint32)rate, 0xFFFFFFFF)) return ob_game_800AAC34(parent, time);
     if (rate < 36) return 1;
-    return ob_main_80011A24(0x800698C0, 255, 256, r_u32(object + 44), time, 0);
+    return sound_play_at_node(0x800698C0, 255, 256, r_u32(object + 44), time, 0);
 }
 
 
@@ -459,7 +399,7 @@ uint32 ob_game_800AB640(uint32 object, uint32 unused, uint32 time)
 {
     FUNCTION_MARKER(0x800AB640, "GAME.BIN");
     uint32 data = r_u32(object + 108);
-    sub_80045A7C(r_u32(object + 44), time);
+    ob_set_object_time(r_u32(object + 44), time);
     uint32 locals = ob_draft_scratch_acquire(64);
     uint32 result;
     if ((sint32)time < r_s32(data + 4))
@@ -474,13 +414,10 @@ uint32 ob_game_800AB640(uint32 object, uint32 unused, uint32 time)
         sub_8002A870(locals, (uint32)(sint32)(sint16)rotation, locals + 24);
         sub_8002ADFC(locals + 24, (uint32)(sint32)(sint16)(0 - heading), locals);
         sub_80045848(r_u32(object + 44), locals);
-        sub_80045B74(r_u32(object + 44));
-        w_u32(locals + 56, 0);
-        w_u32(locals + 48, 0);
+        ob_invalidate_object_matrix(r_u32(object + 44));
         uint32 remaining = r_u32(data + 4) - time;
         sint32 velocity = (sint32)(0 - (1000 - remaining) * 500) / 1000;
-        w_u32(locals + 52, (uint32)velocity);
-        sub_80045A44(r_u32(object + 44), locals + 48);
+        set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){.y = (uint32)velocity});
         w_u32(data + 8, time);
         w_u32(object + 100, 0x800AB640);
         w_u32(object + 92, time + 50);
@@ -492,12 +429,11 @@ uint32 ob_game_800AB640(uint32 object, uint32 unused, uint32 time)
         w_u8(r_u32(object + 60) + 54, 1);
         uint32 child = r_u32(object + 136);
         if (child) ob_main_8004E66C(r_u32(child + 60));
-        sub_80045A44(r_u32(object + 44), 0x800C61B4);
-        sub_800453C4(r_u32(object + 44), time, locals + 48);
-        uint32 x = r_u32(locals + 48);
-        uint32 y = r_u32(locals + 52);
-        uint32 z = r_u32(locals + 56);
-        sint32 classification = (sint16)ob_game_800AC238(x, y, z);
+        set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){.y = (uint32)-1000});
+        SCENE_POSITION position = advance_node_position(r_u32(object + 44), time);
+        uint32 x = position.x;
+        uint32 z = position.z;
+        sint32 classification = (sint16)terrain_above_depth_limit(x, z);
         uint32 slot = (uint32)(sint32)r_s16(object + 326);
         w_u8(0x800CBA5D + slot * 104, (uint32)classification);
         w_u16(object + 308, classification ? 1500 : 3000);
@@ -517,12 +453,12 @@ uint32 ob_main_8002E64C(uint32 matrix, uint32 angles, uint32 local)
     FUNCTION_MARKER(0x8002E64C, "SLES_008.65");
     uint32 index = (r_u16(angles + 4) + 8) >> 4;
     uint32 a = (uint32)(sint32)r_s16(matrix);
-    uint32 cosine = (uint32)(sint32)r_s16(0x8006CB04 + index * 2);
+    uint32 cosine = (uint32)(sint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + index];
     uint32 result;
     if (local)
     {
         uint32 b = (uint32)(sint32)r_s16(matrix + 6);
-        uint32 sine = (uint32)(sint32)r_s16(0x8006C304 + index * 2);
+        uint32 sine = (uint32)(sint32)angle_sine_q14[index];
         uint32 c = (uint32)(sint32)r_s16(matrix + 2);
         uint32 d = (uint32)(sint32)r_s16(matrix + 8);
         uint32 e = (uint32)(sint32)r_s16(matrix + 4);
@@ -537,7 +473,7 @@ uint32 ob_main_8002E64C(uint32 matrix, uint32 angles, uint32 local)
     }
     else
     {
-        uint32 sine = (uint32)(sint32)r_s16(0x8006C304 + index * 2);
+        uint32 sine = (uint32)(sint32)angle_sine_q14[index];
         uint32 b = (uint32)(sint32)r_s16(matrix + 2);
         uint32 c = (uint32)(sint32)r_s16(matrix + 6);
         uint32 d = (uint32)(sint32)r_s16(matrix + 8);
@@ -559,7 +495,7 @@ uint32 ob_main_80018190(uint32 kind, uint32 text, uint32 submenu, uint32 selecti
     FUNCTION_MARKER(0x80018190, "SLES_008.65");
     uint32 center = (uint32)((sint32)(256 - height) / 2);
     ob_game_800BA1C8();
-    sub_80013FA4(r_u32(0x800882BC));
+    draw_game_hud(simulation_ms);
     sub_8002192C(0);
     sub_80020A70(0, 0, 384, 256, 80, 60, 44, 1);
     sub_8002192C(2);
@@ -589,15 +525,15 @@ uint32 ob_main_80018190(uint32 kind, uint32 text, uint32 submenu, uint32 selecti
         for (uint32 index = 0; index < 10; ++index)
         {
             ob_draft_unresolved_call(0x80064028, 3, name, 0x80010300, index + 1);
-            uint32 style = r_s8(0x8006C247) == (sint32)index ? 2 : index == selection - 3;
+            uint32 style = (sint8)arena_options.arena == (sint32)index ? 2 : index == selection - 3;
             ob_main_800175A8(name, center + 52 + index * 10, style);
         }
         ob_draft_scratch_release(name);
     }
     if (kind == 7 && text) ob_main_800175A8(text, 124, 1);
-    sub_8004C944(r_u32(0x800882BC));
-    uint32 primitive = r_u32(0x800773D0) ? 0x8008C6C8 : 0x8008CF70;
-    return ob_draft_unresolved_call(0x8005B994, 2, r_u32(0x8007737C) + 112, primitive);
+    sub_8004C944(simulation_ms);
+    uint32 primitive = frame_page ? 0x8008C6C8 : 0x8008CF70;
+    return ob_draft_unresolved_call(0x8005B994, 2, drawing_frame->order_table_dma, primitive);
 }
 
 uint32 ob_game_800A1D74(uint32 object, uint32 time)
@@ -674,7 +610,7 @@ uint32 ob_game_800A1D74(uint32 object, uint32 time)
 uint32 ob_game_8009F090(uint32 object, uint32 record, uint32 time)
 {
     FUNCTION_MARKER(0x8009F090, "GAME.BIN");
-    sub_80045A7C(r_u32(object + 44), time);
+    ob_set_object_time(r_u32(object + 44), time);
     uint32 flags = r_u32(record + 28);
     if (flags & 0x10804400)
     {
@@ -682,48 +618,34 @@ uint32 ob_game_8009F090(uint32 object, uint32 record, uint32 time)
         if (r_s16(source + 134) == 9)
         {
             uint32 slot = (uint32)(sint32)r_s16(object + 326);
-            if (r_u16(0x800CBA46 + slot * 104))
+            if (actor_slot_at(slot)->health)
             {
                 uint32 data = r_u32(object + 108);
                 uint32 heading = r_u16(r_u32(data) + 26);
-                sub_80045A7C(r_u32(source + 44), time);
+                ob_set_object_time(r_u32(source + 44), time);
                 sint32 half = r_s16(source + 138) / 2;
                 sint32 angle = (sint16)(r_u16(source + 146) - (heading - 0x8000));
                 if (angle < 0) angle = -angle;
                 uint32 rate = (uint32)half;
                 if (angle > 4096) rate = (uint32)(half < 0 ? half + 3 : half) >> 2;
-                ob_main_80011A24(0x8006913C, 255, 256, r_u32(object + 44), time, 0);
+                sound_play_at_node(0x8006913C, 255, 256, r_u32(object + 44), time, 0);
                 sint32 narrow = (sint16)rate;
                 if (narrow >= 0)
                 {
-                    w_u32(0x800C835C, r_u32(0x800C835C) - ((uint32)narrow << 6));
+                    level_hud.health = level_hud.health - ((uint32)narrow << 6);
                     if (ob_game_800A52C4(object, (uint32)narrow, 0xFFFFFFFF))
                     {
-                        uint32 locals = ob_draft_scratch_acquire(32);
-                        uint32 x = r_u32(0x8008D9B0);
-                        uint32 y = r_u32(0x8008D9B4);
-                        uint32 z = r_u32(0x8008D9B8);
-                        w_u32(locals, x);
-                        w_u32(locals + 4, y);
-                        w_u32(locals + 8, z);
-                        x = r_u32(0x8008D9BC);
-                        y = r_u32(0x8008D9C0);
-                        z = r_u32(0x8008D9C4);
-                        w_u32(locals + 16, x);
-                        w_u32(locals + 20, y);
-                        w_u32(locals + 24, z);
-                        sub_8001195C((uint32)(sint32)r_s16(object + 306));
+                        sound_stop_voice((uint32)(sint32)r_s16(object + 306));
                         slot = (uint32)(sint32)r_s16(object + 326);
                         w_u32(object + 288, 3);
                         w_u16(0x800CBA32 + slot * 104, 1);
                         ob_game_800A9E30(r_u32(data), 0, 0, 0, 1);
                         uint32 node = (uint32)sub_800437C4(r_u32(r_u32(object + 44) + 12), 65846);
-                        sub_80045A7C(node, time);
-                        sub_800458B4(node, locals, time);
-                        sub_80045A44(node, locals + 16);
+                        ob_set_object_time(node, time);
+                        set_node_position(node, (SCENE_POSITION){.y = (uint32)-1000}, time);
+                        set_node_velocity(node, (SCENE_VELOCITY){.y = 200});
                         sub_80045F20(object + 64);
                         ob_game_800BCB90(object, 0, time + 50);
-                        ob_draft_scratch_release(locals);
                     }
                 }
             }
@@ -824,7 +746,7 @@ uint32 ob_game_800BB07C(uint32 input, uint32 time)
             {
                 /* Without a marker, retain the descriptor's existing marker value */
                 if (marker_known) w_u16(record + 20, marker);
-                uint32 mode = r_u8(0x8006C22C);
+                uint32 mode = game_options.difficulty;
                 if ((mode != 0 || (r_u8(record + 24) & 1))
                     && (mode != 1 || (r_u8(record + 24) & 2))
                     && (mode != 2 || (r_u8(record + 24) & 4)))
@@ -834,30 +756,33 @@ uint32 ob_game_800BB07C(uint32 input, uint32 time)
                     uint32 level = r_u8(metadata + 42);
                     if (level < limit)
                     {
-                        sint32 slot = (sint16)ob_game_800A50BC(record);
-                        uint32 base = r_u32(0x80077194);
-                        record = base + offset;
-                        uint32 record_group = r_u16(record + 22);
-                        uint32 table = r_u32(0x8007719C);
-                        head = r_u32(table + record_group * 4);
-                        uint32 entry = 0x800CBA00 + (uint32)slot * 104;
-                        if (!head)
+                        sint32 slot = (sint16)actor_spawn(record);
+                        if ((uint32)slot < ACTOR_SLOT_COUNT)
                         {
-                            w_u32(entry + 72, entry);
-                            record_group = r_u16(record + 22);
-                            w_u32(table + record_group * 4, entry);
+                            uint32 base = r_u32(0x80077194);
+                            record = base + offset;
+                            uint32 record_group = r_u16(record + 22);
+                            uint32 table = r_u32(0x8007719C);
+                            head = r_u32(table + record_group * 4);
+                            uint32 entry = 0x800CBA00 + (uint32)slot * 104;
+                            if (!head)
+                            {
+                                w_u32(entry + 72, entry);
+                                record_group = r_u16(record + 22);
+                                w_u32(table + record_group * 4, entry);
+                            }
+                            else
+                            {
+                                uint32 last = head;
+                                while (r_u32(last + 72) != head) last = r_u32(last + 72);
+                                base = r_u32(0x80077194);
+                                w_u32(last + 72, entry);
+                                record_group = r_u16(base + offset + 22);
+                                table = r_u32(0x8007719C);
+                                w_u32(entry + 72, r_u32(table + record_group * 4));
+                            }
+                            w_u16(0x800CBA58 + (uint32)slot * 104, index);
                         }
-                        else
-                        {
-                            uint32 last = head;
-                            while (r_u32(last + 72) != head) last = r_u32(last + 72);
-                            base = r_u32(0x80077194);
-                            w_u32(last + 72, entry);
-                            record_group = r_u16(base + offset + 22);
-                            table = r_u32(0x8007719C);
-                            w_u32(entry + 72, r_u32(table + record_group * 4));
-                        }
-                        w_u16(0x800CBA58 + (uint32)slot * 104, index);
                     }
                 }
             }
@@ -919,7 +844,7 @@ uint32 ob_main_8004492C(uint32 object, uint32 chain, uint32 draw, uint32 flags, 
         if (node)
         {
             sub_800454BC(node);
-            uint32 position = sub_80045464(r_u32(object + 48), r_u32(0x80077448));
+            uint32 position = sub_80045464(r_u32(object + 48), view_sample_time);
             node = r_u32(object + 48);
             uint32 plane = ob_main_80032058(position, node + 66);
             uint32 child_offset;
@@ -929,13 +854,13 @@ uint32 ob_main_8004492C(uint32 object, uint32 chain, uint32 draw, uint32 flags, 
                 {
                     uint32 vector = ob_draft_scratch_acquire(16);
                     uint32 value = r_u32(position);
-                    uint32 camera = r_u32(0x800843D8);
+                    uint32 camera = view_position.x;
                     w_u32(vector, value - camera);
                     value = r_u32(position + 4);
-                    camera = r_u32(0x800843DC);
+                    camera = view_position.y;
                     w_u32(vector + 4, value - camera);
                     value = r_u32(position + 8);
-                    camera = r_u32(0x800843E0);
+                    camera = view_position.z;
                     w_u32(vector + 8, value - camera);
                     ob_main_80029384(vector, vector);
                     uint32 x = (uint32)(sint32)r_s16(node + 66);
@@ -972,64 +897,6 @@ uint32 ob_main_8004492C(uint32 object, uint32 chain, uint32 draw, uint32 flags, 
     return sub_8004434C(draw, flags & 0xFFFF, options);
 }
 
-uint32 ob_main_8001D818(uint32 input)
-{
-    FUNCTION_MARKER(0x8001D818, "SLES_008.65");
-    if (!r_s8(input + 33))
-    {
-        for (uint32 offset = 0; offset < 368; offset += 16)
-        {
-            uint32 a = r_u32(input + offset);
-            uint32 b = r_u32(input + offset + 4);
-            uint32 c = r_u32(input + offset + 8);
-            uint32 d = r_u32(input + offset + 12);
-            w_u32(0x800899A8 + offset, a);
-            w_u32(0x800899AC + offset, b);
-            w_u32(0x800899B0 + offset, c);
-            w_u32(0x800899B4 + offset, d);
-        }
-        uint32 a = r_u32(input + 368);
-        uint32 b = r_u32(input + 372);
-        w_u32(0x80089B18, a);
-        w_u32(0x80089B1C, b);
-        for (uint32 index = 0; index < 4; ++index) w_u8(0x8006C22C + index, r_u8(input + 34 + index));
-        for (uint32 table = 0; table < 5; ++table)
-            for (uint32 index = 0; index < 13; ++index)
-            {
-                uint32 value = r_u32(input + 80 + table * 52 + index * 4);
-                uint32 destination = r_u32(0x80065CB0 + table * 4);
-                w_u32(destination + index * 4, value);
-            }
-        for (uint32 index = 0; index < 13; ++index) w_u8(0x8006C254 + index, r_u8(input + 340 + index));
-        for (uint32 index = 0; index < 5; ++index) w_u16(0x8006C24A + index * 2, r_u16(input + 354 + index * 2));
-        w_u8(0x8006C246, r_u8(input + 364));
-        w_u8(0x8006C248, r_u8(input + 365));
-        w_u8(0x8006C240, r_u8(input + 366));
-        w_u8(0x8006C249, r_u8(input + 367));
-        uint32 result = r_u8(input + 368);
-        w_u8(0x8006C247, result);
-        return result;
-    }
-    for (uint32 index = 0; index < 13; ++index)
-    {
-        w_u8(0x800899CE + index, r_u8(input + 38 + index));
-        w_u8(0x800899DB + index, r_u8(input + 51 + index));
-    }
-    for (uint32 index = 0; index < 5; ++index) w_u16(0x800899E8 + index * 2, r_u16(input + 64 + index * 2));
-    w_u8(0x800899F2, r_u8(input + 74));
-    w_u16(0x800899F6, r_u16(input + 78));
-    uint32 mode = r_u8(input + 33);
-    w_u8(0x8006C230, 1);
-    w_u8(0x8006C231, mode);
-    for (uint32 table = 0; table < 5; ++table)
-        for (uint32 index = 0; index < 13; ++index)
-        {
-            uint32 source = r_u32(0x80065CB0 + table * 4);
-            w_u32(0x800899F8 + table * 52 + index * 4, r_u32(source + index * 4));
-        }
-    return 0;
-}
-
 uint32 ob_game_800963B4(uint32 object, uint32 record, uint32 time)
 {
     FUNCTION_MARKER(0x800963B4, "GAME.BIN");
@@ -1058,254 +925,44 @@ uint32 ob_game_800963B4(uint32 object, uint32 record, uint32 time)
         {
             if (ob_game_800A52C4(source, 24, 0xFFFFFFFF)) ob_game_800AB4E4(source, time);
         }
-        if (r_u32(object + 292) == 13) ob_main_80011A24(0x8006860C, 128, 256, r_u32(object + 44), time, 0);
+        if (r_u32(object + 292) == 13) sound_play_at_node(0x8006860C, 128, 256, r_u32(object + 44), time, 0);
     }
     sub_80047FF0(record);
     if (r_u32(object + 292) == 255) return 255;
-    uint32 locals = ob_draft_scratch_acquire(32);
-    sub_80045A7C(r_u32(object + 44), time);
-    ob_main_80045410(r_u32(object + 44), locals);
-    sub_80045A7C(r_u32(source + 44), time);
-    ob_main_80045410(r_u32(source + 44), locals + 16);
-    /* Original reads record normals after releasing the collision record */
-    if (!r_u32(locals) && r_s16(record + 16)) w_u32(locals + 16, 0 - r_u32(locals + 16));
-    else if (!r_u32(locals + 8) && r_s16(record + 20)) w_u32(locals + 24, 0 - r_u32(locals + 24));
+    ob_set_object_time(r_u32(object + 44), time);
+    SCENE_VELOCITY impact = node_velocity(r_u32(object + 44));
+    ob_set_object_time(r_u32(source + 44), time);
+    SCENE_VELOCITY response = node_velocity(r_u32(source + 44));
+    /* original reads normals after releasing the collision record */
+    if (!impact.x && r_s16(record + 16))
+        response.x = 0u - response.x;
+    else if (!impact.z && r_s16(record + 20))
+        response.z = 0u - response.z;
     else
     {
-        uint32 z = r_u32(locals + 8);
-        uint32 x = r_u32(locals);
-        w_u32(locals + 24, z << 2);
-        w_u32(locals + 16, x << 2);
+        response.z = impact.z << 2;
+        response.x = impact.x << 2;
     }
     uint32 first = sub_80045464(r_u32(object + 44), time);
     uint32 second = sub_80045464(r_u32(source + 44), time);
     sint32 first_x = r_s32(first);
     sint32 second_x = r_s32(second);
-    if (second_x < first_x && r_s32(locals + 16) > 0) w_u32(locals + 16, 0);
-    first_x = r_s32(first);
-    second_x = r_s32(second);
-    if (first_x < second_x && r_s32(locals + 16) < 0) w_u32(locals + 16, 0);
+    if (second_x < first_x && (sint32)response.x > 0) response.x = 0;
+    if (first_x < second_x && (sint32)response.x < 0) response.x = 0;
     sint32 first_z = r_s32(first + 8);
     sint32 second_z = r_s32(second + 8);
-    if (second_z < first_z && r_s32(locals + 24) > 0) w_u32(locals + 24, 0);
-    first_z = r_s32(first + 8);
-    second_z = r_s32(second + 8);
-    if (first_z < second_z && r_s32(locals + 24) < 0) w_u32(locals + 24, 0);
-    sub_80045A44(r_u32(source + 44), locals + 16);
+    if (second_z < first_z && (sint32)response.z > 0) response.z = 0;
+    if (first_z < second_z && (sint32)response.z < 0) response.z = 0;
+    set_node_velocity(r_u32(source + 44), response);
     uint32 data = r_u32(source + 124);
     w_u32(data, (uint32)(r_s32(data) / 2));
     w_u32(r_u32(source + 124) + 8, time + 50);
     w_u32(object + 280, time);
     uint32 result = r_u16(source + 302);
     w_u16(object + 300, result);
-    ob_draft_scratch_release(locals);
     return result;
 }
 
-
-static uint32 ob_batch5_vlc_math(uint32 first, uint32 second, uint32 subtract)
-{
-    sint64 value = (sint64)(sint32)first;
-    if (subtract) value -= (sint64)(sint32)second;
-    else value += (sint64)(sint32)second;
-    if (value < INT32_MIN || value > INT32_MAX)
-        return ob_native_missing_value(0x8008E530, "Signed MIPS ADD/SUB overflow");
-    return (uint32)(sint32)value;
-}
-
-static void ob_batch5_vlc_refill(uint32 *input, uint32 *bits, uint32 *count)
-{
-    uint32 refill = *count & 0x10;
-    *count &= 0xF;
-    if (refill)
-    {
-        uint32 word = r_u16(*input);
-        *input = ob_batch5_vlc_math(*input, 2, 0);
-        *bits |= word << (*count & 31);
-    }
-}
-
-uint32 ob_movie_8008E530(uint32 input, uint32 output)
-{
-    FUNCTION_MARKER(0x8008E530, "MOVIE.BIN");
-    uint32 quota = r_u32(0x8008E4FC);
-    uint32 bits;
-    uint32 count;
-    uint32 quantizer;
-    uint32 mode;
-    uint32 first_dc;
-    uint32 second_dc;
-    uint32 third_dc;
-    uint32 limit;
-    uint32 top;
-    uint32 table;
-    uint32 code;
-    uint32 extra;
-    uint32 value;
-    if (input)
-    {
-        mode = 0;
-        first_dc = 0;
-        second_dc = 0;
-        third_dc = 0;
-        quota = ob_batch5_vlc_math(quota, quota, 0);
-        limit = ob_batch5_vlc_math(output, quota, 0);
-        uint32 header = r_u16(input);
-        uint32 second_header = r_u16(input + 2);
-        quantizer = r_u16(input + 4);
-        uint32 version = r_u16(input + 6);
-        bits = r_u16(input + 8);
-        uint32 tail = r_u16(input + 10);
-        version = ob_batch5_vlc_math(version, 3, 1);
-        quantizer <<= 10;
-        if ((sint32)version >= 0) mode = 1;
-        input = ob_batch5_vlc_math(input, 12, 0);
-        bits = (bits << 16) | tail;
-        count = 0;
-        w_u16(output, header);
-        w_u16(output + 2, second_header);
-        output = ob_batch5_vlc_math(output, 2, 0);
-        goto dc;
-    }
-    input = r_u32(0x8008E870);
-    output = r_u32(0x8008E874);
-    bits = r_u32(0x8008E878);
-    count = r_u32(0x8008E87C);
-    quantizer = r_u32(0x8008E880);
-    mode = r_u32(0x8008E884);
-    first_dc = r_u32(0x8008E888);
-    second_dc = r_u32(0x8008E88C);
-    third_dc = r_u32(0x8008E890);
-    quota = ob_batch5_vlc_math(quota, quota, 0);
-    limit = ob_batch5_vlc_math(output, quota, 0);
-    goto ac;
-
-dc:
-    top = bits >> 22;
-    output = ob_batch5_vlc_math(output, 2, 0);
-    if (mode)
-    {
-        if (top == 0x3FF) goto terminal;
-        uint32 relative = ob_batch5_vlc_math(mode, 3, 1);
-        table = ob_batch5_vlc_math(0x8008F1E0, 0x400, 1);
-        if ((sint32)relative >= 0) table = ob_batch5_vlc_math(table, 0x400, 1);
-        table = ob_batch5_vlc_math(table, (bits >> 24) << 2, 0);
-        uint32 prefix = r_u16(table);
-        uint32 length = r_u16(table + 2);
-        uint32 delta = 0;
-        bits <<= prefix & 31;
-        if (length)
-        {
-            uint32 shift = ob_batch5_vlc_math(32, length, 1);
-            delta = bits >> (shift & 31);
-            uint32 negative = bits & 0x80000000;
-            bits <<= length & 31;
-            if (!negative) delta = ob_batch5_vlc_math(delta, 0xFFFFFFFF >> (shift & 31), 1);
-            count = ob_batch5_vlc_math(count, length, 0);
-        }
-        count = ob_batch5_vlc_math(count, prefix, 0);
-        ob_batch5_vlc_refill(&input, &bits, &count);
-        relative = ob_batch5_vlc_math(mode, 2, 1);
-        uint32 coefficient = ob_batch5_vlc_math(third_dc, delta, 0);
-        if ((sint32)relative > 0) third_dc = ob_batch5_vlc_math(third_dc, delta, 0);
-        else
-        {
-            coefficient = ob_batch5_vlc_math(second_dc, delta, 0);
-            if (!relative) second_dc = ob_batch5_vlc_math(second_dc, delta, 0);
-            else
-            {
-                coefficient = ob_batch5_vlc_math(first_dc, delta, 0);
-                first_dc = ob_batch5_vlc_math(first_dc, delta, 0);
-            }
-        }
-        value = quantizer | ((coefficient << 2) & 0x3FF);
-        mode = ob_batch5_vlc_math(mode, 1, 0);
-        relative = ob_batch5_vlc_math(mode, 7, 1);
-        w_u16(output, value);
-        if (!relative) mode = ob_batch5_vlc_math(mode, 6, 1);
-    }
-    else
-    {
-        if (top == 0x1FF) goto terminal;
-        bits <<= 10;
-        count = ob_batch5_vlc_math(count, 10, 0);
-        ob_batch5_vlc_refill(&input, &bits, &count);
-        w_u16(output, quantizer | top);
-    }
-    value = output - limit;
-    output = ob_batch5_vlc_math(output, 2, 0);
-    if ((sint32)value >= 0)
-    {
-        w_u32(0x8008E870, input);
-        w_u32(0x8008E874, output);
-        w_u32(0x8008E878, bits);
-        w_u32(0x8008E87C, count);
-        w_u32(0x8008E880, quantizer);
-        w_u32(0x8008E884, mode);
-        w_u32(0x8008E888, first_dc);
-        w_u32(0x8008E88C, second_dc);
-        w_u32(0x8008E890, third_dc);
-        return 1;
-    }
-
-ac:
-    table = ob_batch5_vlc_math(0x8008F1E0, (bits >> 19) << 3, 0);
-    code = r_u32(table);
-    if (code) extra = r_u32(table + 4);
-    else
-    {
-        bits <<= 8;
-        count = ob_batch5_vlc_math(count, 8, 0);
-        ob_batch5_vlc_refill(&input, &bits, &count);
-        table = ob_batch5_vlc_math(0x8009F1E0, (bits >> 23) << 2, 0);
-        code = r_u32(table);
-        extra = 0;
-    }
-    value = code & 0xFF;
-    bits <<= value & 31;
-    count = ob_batch5_vlc_math(count, value, 0);
-    ob_batch5_vlc_refill(&input, &bits, &count);
-    value = code >> 16;
-    if (value == 0x7C1F) goto escape;
-    w_u16(output, value);
-    if (value == 0xFE00) goto dc;
-    output = ob_batch5_vlc_math(output, 2, 0);
-    if (!extra) goto ac;
-    value = extra & 0xFFFF;
-    if (value == 0x7C1F) goto escape;
-    w_u16(output, value);
-    if (value == 0xFE00) goto dc;
-    value = extra >> 16;
-    output = ob_batch5_vlc_math(output, 2, 0);
-    if (!value) goto ac;
-    if (value == 0x7C1F) goto escape;
-    w_u16(output, value);
-    if (value == 0xFE00) goto dc;
-    output = ob_batch5_vlc_math(output, 2, 0);
-    goto ac;
-
-escape:
-    w_u16(output, bits >> 16);
-    output = ob_batch5_vlc_math(output, 2, 0);
-    value = r_u16(input);
-    input = ob_batch5_vlc_math(input, 2, 0);
-    bits = (bits << 16) | (value << (count & 31));
-    goto ac;
-
-terminal:
-    value = 64;
-    do
-    {
-        w_u16(output, 0xFE00);
-        output = ob_batch5_vlc_math(output, 2, 0);
-        uint32 previous = value;
-        value = ob_batch5_vlc_math(value, 1, 1);
-        if (!previous) break;
-    } while (1);
-    /* Native C needs no PSX CP0 cache-control transition */
-    FlushCache();
-    return 0;
-}
 
 
 uint32 ob_game_800B372C(uint32 object, uint32 target, uint32 time)
@@ -1313,9 +970,9 @@ uint32 ob_game_800B372C(uint32 object, uint32 target, uint32 time)
     FUNCTION_MARKER(0x800B372C, "GAME.BIN");
     if (r_u32(object + 292) == 171)
     {
-        sub_80045A7C(r_u32(object + 44), time);
-        sub_80045A44(r_u32(object + 44), 0x8006C160);
-        sub_80045A7C(r_u32(object + 44), time);
+        ob_set_object_time(r_u32(object + 44), time);
+        set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){0});
+        ob_set_object_time(r_u32(object + 44), time);
         uint32 resource = r_u32(object + 112);
         uint32 attributes = r_u32(object + 120);
         ob_game_800B5BD8(0, attributes, r_u8(resource + 40), time);
@@ -1329,7 +986,7 @@ uint32 ob_game_800B372C(uint32 object, uint32 target, uint32 time)
     if (kind >= 26) return 20;
     if (kind != 20 && kind != 22)
     {
-        sub_80011984(0x800660AC, 128, 15, 15, 256, 2, 0);
+        sound_play_resource(0x800660AC, 128, 15, 15, 256, 2, 0);
         kind = r_u32(data + 4);
     }
     if (kind >= 26) return 0;
@@ -1343,7 +1000,7 @@ uint32 ob_game_800B372C(uint32 object, uint32 target, uint32 time)
     case 16: return ob_game_800A52C4(target, (uint32)-63, 0xFFFFFFFF);
     case 17:
         ob_game_800A52C4(target, (uint32)-15, 0xFFFFFFFF);
-        return sub_80011984(0x800660C0, 128, 15, 15, 256, 0, 0);
+        return sound_play_resource(0x800660C0, 128, 15, 15, 256, 0, 0);
     case 18:
     {
         uint32 result = r_u16(target_data + 32) + 1;
@@ -1352,12 +1009,12 @@ uint32 ob_game_800B372C(uint32 object, uint32 target, uint32 time)
     }
     case 21:
         w_u8(target_data + 44, r_u8(target_data + 44) + 1);
-        return sub_80011984(0x800660B0, 128, 15, 15, 256, 2, 0);
+        return sound_play_resource(0x800660B0, 128, 15, 15, 256, 2, 0);
     case 22:
     {
         uint32 slot = (uint32)(sint32)r_s16(object + 326);
         w_u8(target_data + 178, r_u16(0x800CBA36 + slot * 104));
-        return sub_80011984(0x800660B4, 128, 15, 15, 256, 0, 0);
+        return sound_play_resource(0x800660B4, 128, 15, 15, 256, 0, 0);
     }
     case 23: return ob_game_800B3EF0(target, 4, time);
     default: return 0x800B3A6C;
@@ -1371,27 +1028,27 @@ static uint32 ob_batch5_round_product14(uint32 first, uint32 second)
     return (product + adjustment) >> 14;
 }
 
-uint32 ob_main_8002F5FC(uint32 matrix, uint32 angles)
+uint32 build_rotation_matrix(uint32 matrix, ROTATION_ANGLES angles)
 {
     FUNCTION_MARKER(0x8002F5FC, "SLES_008.65");
-    uint32 angle = r_u16(angles);
+    uint32 angle = angles.yaw;
     if ((sint16)angle)
     {
-        uint32 value = r_u16(0x8006CB04 + ((angle + 8) >> 4) * 2);
+        uint32 value = (uint16)angle_sine_q14[ANGLE_QUARTER_SAMPLES + ((angle + 8) >> 4)];
         w_u16(matrix + 2, 0);
         w_u16(matrix, value);
-        uint32 index = ((r_u16(angles) + 8) >> 4) * 2;
-        value = r_u16(0x8006C304 + index);
+        uint32 index = ((angles.yaw + 8) >> 4) * 2;
+        value = (uint16)angle_sine_q14[index / 2];
         w_u16(matrix + 6, 0);
         w_u16(matrix + 8, 0x4000);
         w_u16(matrix + 10, 0);
         w_u16(matrix + 4, 0 - value);
-        index = ((r_u16(angles) + 8) >> 4) * 2;
-        value = r_u16(0x8006C304 + index);
+        index = ((angles.yaw + 8) >> 4) * 2;
+        value = (uint16)angle_sine_q14[index / 2];
         w_u16(matrix + 14, 0);
         w_u16(matrix + 12, value);
-        index = ((r_u16(angles) + 8) >> 4) * 2;
-        w_u16(matrix + 16, r_u16(0x8006CB04 + index));
+        index = ((angles.yaw + 8) >> 4) * 2;
+        w_u16(matrix + 16, (uint16)angle_sine_q14[ANGLE_QUARTER_SAMPLES + index / 2]);
     }
     else
     {
@@ -1405,26 +1062,26 @@ uint32 ob_main_8002F5FC(uint32 matrix, uint32 angles)
         w_u16(matrix + 14, 0);
         w_u16(matrix + 16, 0x4000);
     }
-    angle = r_u16(angles + 2);
+    angle = angles.pitch;
     if ((sint16)angle)
     {
         uint32 index = ((angle + 8) >> 4) * 2;
         uint32 a = (uint32)(sint32)r_s16(matrix + 12);
-        uint32 sine = (uint32)(sint32)r_s16(0x8006C304 + index);
+        uint32 sine = (uint32)(sint32)angle_sine_q14[index / 2];
         uint32 first = ob_batch5_round_product14(a, sine);
-        index = ((r_u16(angles + 2) + 8) >> 4) * 2;
+        index = ((angles.pitch + 8) >> 4) * 2;
         uint32 b = (uint32)(sint32)r_s16(matrix + 16);
-        sine = (uint32)(sint32)r_s16(0x8006C304 + index);
-        uint32 cosine_word = r_u16(0x8006CB04 + index);
+        sine = (uint32)(sint32)angle_sine_q14[index / 2];
+        uint32 cosine_word = (uint16)angle_sine_q14[ANGLE_QUARTER_SAMPLES + index / 2];
         uint32 second = ob_batch5_round_product14(b, sine);
-        index = ((r_u16(angles + 2) + 8) >> 4) * 2;
+        index = ((angles.pitch + 8) >> 4) * 2;
         a = (uint32)(sint32)r_s16(matrix + 12);
-        uint32 cosine = (uint32)(sint32)r_s16(0x8006CB04 + index);
+        uint32 cosine = (uint32)(sint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + index / 2];
         uint32 third = ob_batch5_round_product14(a, cosine);
-        index = ((r_u16(angles + 2) + 8) >> 4) * 2;
+        index = ((angles.pitch + 8) >> 4) * 2;
         b = (uint32)(sint32)r_s16(matrix + 16);
-        cosine = (uint32)(sint32)r_s16(0x8006CB04 + index);
-        uint32 sine_word = r_u16(0x8006C304 + index);
+        cosine = (uint32)(sint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + index / 2];
+        uint32 sine_word = (uint16)angle_sine_q14[index / 2];
         uint32 fourth = ob_batch5_round_product14(b, cosine);
         w_u16(matrix + 6, first);
         w_u16(matrix + 8, cosine_word);
@@ -1433,20 +1090,20 @@ uint32 ob_main_8002F5FC(uint32 matrix, uint32 angles)
         w_u16(matrix + 14, 0 - sine_word);
         w_u16(matrix + 16, fourth);
     }
-    angle = r_u16(angles + 4);
+    angle = angles.roll;
     if (!(sint16)angle) return 0;
     uint32 index = ((angle + 8) >> 4) * 2;
     uint32 a = (uint32)(sint32)r_s16(matrix);
-    uint32 cosine = (uint32)(sint32)r_s16(0x8006CB04 + index);
+    uint32 cosine = (uint32)(sint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + index / 2];
     uint32 b = (uint32)(sint32)r_s16(matrix + 6);
-    uint32 sine = (uint32)(sint32)r_s16(0x8006C304 + index);
+    uint32 sine = (uint32)(sint32)angle_sine_q14[index / 2];
     uint32 center = (uint32)(sint32)r_s16(matrix + 8);
     uint32 first = ob_batch5_rotate_pair(a, b, cosine, sine);
     uint32 second = ob_batch5_round_product14(center, sine);
-    index = ((r_u16(angles + 4) + 8) >> 4) * 2;
+    index = ((angles.roll + 8) >> 4) * 2;
     uint32 c = (uint32)(sint32)r_s16(matrix + 4);
-    cosine = (uint32)(sint32)r_s16(0x8006CB04 + index);
-    sine = (uint32)(sint32)r_s16(0x8006C304 + index);
+    cosine = (uint32)(sint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + index / 2];
+    sine = (uint32)(sint32)angle_sine_q14[index / 2];
     uint32 d = (uint32)(sint32)r_s16(matrix + 10);
     uint32 third = ob_batch5_rotate_pair(c, d, cosine, sine);
     a = (uint32)(sint32)r_s16(matrix);
@@ -1454,10 +1111,10 @@ uint32 ob_main_8002F5FC(uint32 matrix, uint32 angles)
     uint32 fourth = ob_batch5_rotate_pair(a, b, 0 - sine, cosine);
     center = (uint32)(sint32)r_s16(matrix + 8);
     uint32 fifth = ob_batch5_round_product14(center, cosine);
-    index = ((r_u16(angles + 4) + 8) >> 4) * 2;
-    sine = (uint32)(sint32)r_s16(0x8006C304 + index);
+    index = ((angles.roll + 8) >> 4) * 2;
+    sine = (uint32)(sint32)angle_sine_q14[index / 2];
     c = (uint32)(sint32)r_s16(matrix + 4);
-    cosine = (uint32)(sint32)r_s16(0x8006CB04 + index);
+    cosine = (uint32)(sint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + index / 2];
     d = (uint32)(sint32)r_s16(matrix + 10);
     uint32 result = c * (0 - sine) + d * cosine;
     w_u16(matrix, first);
@@ -1473,51 +1130,57 @@ uint32 ob_game_8009E3B0(uint32 object, uint32 reference, uint32 time)
 {
     FUNCTION_MARKER(0x8009E3B0, "GAME.BIN");
     uint32 locals = ob_draft_scratch_acquire(104);
-    uint32 launch = locals;
-    uint32 rotated = locals + 16;
-    uint32 velocity = locals + 32;
     uint32 matrix = locals + 48;
     uint32 attributes = locals + 72;
     ob_game_800B979C(r_u32(object + 44), (uint32)(sint32)r_s16(r_u32(object + 48) + 160), 6, time);
-    ob_main_80011A24(0x800666C4, 128, 320, r_u32(object + 44), time, 0);
+    sound_play_at_node(0x800666C4, 128, 320, r_u32(object + 44), time, 0);
     uint32 slot = (uint32)(sint32)r_s16(object + 326);
     ob_game_800C1030(attributes, 0x800CBA20 + slot * 104, 28);
     for (uint32 index = 0; index < 2; ++index)
     {
-        sub_80045378(r_u32(object + 44), time, attributes);
-        ob_main_80045410(r_u32(object + 44), velocity);
+        SCENE_POSITION world_position = node_world_position(r_u32(object + 44), time);
+        w_u32(attributes, world_position.x);
+        w_u32(attributes + 4, world_position.y);
+        w_u32(attributes + 8, world_position.z);
+        SCENE_VELOCITY velocity = node_velocity(r_u32(object + 44));
+        SCENE_VELOCITY launch;
         uint32 size = (uint32)(sint32)r_s16(r_u32(object + 48) + 160);
         if (!index)
         {
             w_u32(attributes, r_u32(attributes) - size);
             size = (uint32)(sint32)r_s16(r_u32(object + 48) + 160);
             w_u32(attributes + 8, r_u32(attributes + 8) + size);
-            uint32 random = ob_draft_unresolved_call(0x8001AFC8, 0);
-            w_u32(launch, r_u32(velocity) * 2 - ((uint32)((sint32)random >> 8) + 20));
-            w_u32(launch + 4, r_u32(velocity + 4));
-            random = ob_draft_unresolved_call(0x8001AFC8, 0);
-            w_u32(launch + 8, r_u32(velocity + 8) * 2 + (uint32)((sint32)random >> 8) + 60);
+            uint32 random = scene_random15();
+            ob_native_pump();
+            launch.x = velocity.x * 2 - ((uint32)((sint32)random >> 8) + 20);
+            launch.y = velocity.y;
+            random = scene_random15();
+            ob_native_pump();
+            launch.z = velocity.z * 2 + (uint32)((sint32)random >> 8) + 60;
         }
         else
         {
             w_u32(attributes, r_u32(attributes) + size);
             size = (uint32)(sint32)r_s16(r_u32(object + 48) + 160);
             w_u32(attributes + 8, r_u32(attributes + 8) - size);
-            uint32 random = ob_draft_unresolved_call(0x8001AFC8, 0);
-            w_u32(launch, r_u32(velocity) * 2 + (uint32)((sint32)random >> 8) + 80);
-            w_u32(launch + 4, r_u32(velocity + 4));
-            random = ob_draft_unresolved_call(0x8001AFC8, 0);
-            w_u32(launch + 8, r_u32(velocity + 8) * 2 - (uint32)((sint32)random >> 8));
+            uint32 random = scene_random15();
+            ob_native_pump();
+            launch.x = velocity.x * 2 + (uint32)((sint32)random >> 8) + 80;
+            launch.y = velocity.y;
+            random = scene_random15();
+            ob_native_pump();
+            launch.z = velocity.z * 2 - (uint32)((sint32)random >> 8);
         }
-        uint32 angle = sub_80027F98(r_u32(launch + 8), r_u32(launch));
+        uint32 angle = angle_atan2(launch.z, launch.x);
         w_u16(attributes + 16, angle);
-        sint32 allocated_slot = (sint16)ob_game_800A50BC(attributes);
-        uint32 child = ob_game_800AEEE8(time);
-        w_u16(r_u32(child + 124) + 4, r_u16(attributes + 16));
-        uint32 random = ob_draft_unresolved_call(0x8001AFC8, 0);
+        sint32 allocated_slot = (sint16)actor_spawn(attributes);
+        uint32 child = actor_activate_last(time);
+        if (child) w_u16(r_u32(child + 124) + 4, r_u16(attributes + 16));
+        uint32 random = scene_random15();
+        ob_native_pump();
+        if (!child || (uint32)allocated_slot >= ACTOR_SLOT_COUNT) continue;
         sub_80029F58((uint32)(sint32)(sint16)random, matrix);
-        sub_80029B70(launch, matrix, rotated);
-        sub_80045A44(r_u32(child + 44), rotated);
+        set_node_velocity(r_u32(child + 44), rotate_velocity_y(launch, random));
         sub_80045848(r_u32(child + 44), matrix);
         sint32 half_size = r_s16(r_u32(object + 48) + 160) / 2;
         ob_game_8009E750(child, (uint32)half_size, time);
@@ -1554,26 +1217,22 @@ static sint32 ob_batch5_cull_extent(uint32 product)
     return (sint32)scaled >> 14;
 }
 
-static void ob_batch5_append_plane(uint32 *masks, uint32 *callbacks, uint32 mask, uint32 callback, uint32 threshold, uint32 delta)
+static void append_view_plane(CLIP_OPERATION **next, uint32 mask, CLIP_INTERSECTION intersect,
+                              uint16 *threshold, uint32 delta)
 {
-    w_u32(*masks, mask);
-    *masks += 4;
-    w_u32(*callbacks, callback);
-    uint32 count = r_u16(0x80077364);
-    w_u16(threshold, delta);
-    w_u16(0x80077364, count + 1);
-    *callbacks += 4;
+    (*next)->mask = mask;
+    (*next)->intersect = intersect;
+    *threshold = (uint16)delta;
+    ++clip_queue.view_count;
+    ++*next;
 }
 
-uint32 ob_main_8003A064(uint32 object)
+uint32 build_view_planes(uint32 object)
 {
     FUNCTION_MARKER(0x8003A064, "SLES_008.65");
     uint32 matrix = r_u32(0x80077590);
     uint32 product = (uint32)(sint32)r_s16(object + 22) * (uint32)(sint32)r_s16(matrix);
-    uint32 callbacks = r_u32(0x8007736C);
-    uint32 offset = r_u16(0x80077638) * 4;
-    uint32 masks = r_u32(0x800775C4) + offset;
-    callbacks += offset;
+    CLIP_OPERATION *next = clip_queue.operations + clip_queue.object_count;
     sint32 x = ob_batch5_cull_extent(product);
     matrix = r_u32(0x80077590);
     product = (uint32)(sint32)r_s16(object + 22) * (uint32)(sint32)r_s16(matrix + 8);
@@ -1586,66 +1245,65 @@ uint32 ob_main_8003A064(uint32 object)
     w_u16(0x800773C6, 0);
     w_u16(0x800773B0, 0);
     uint32 delta = base - other;
-    if (y < (sint32)delta) w_u16(0x80077524, 32760);
+    if (y < (sint32)delta) scene_clip.positive_y = 32760;
     else
     {
         if ((sint32)(base + (uint32)y) < (sint32)other) return 1;
-        ob_batch5_append_plane(&masks, &callbacks, 4, 0x8002B970, 0x80077524, delta);
+        append_view_plane(&next, 4, clip_positive_y, &scene_clip.positive_y, delta);
     }
     base = r_u32(0x80077500);
     other = r_u32(0x800774FC);
     delta = base + other;
-    if (y < (sint32)delta) w_u16(0x8007751E, 32760);
+    if (y < (sint32)delta) scene_clip.negative_y = 32760;
     else
     {
         if ((sint32)other < (sint32)(0 - base - (uint32)y)) return 1;
-        ob_batch5_append_plane(&masks, &callbacks, 8, 0x8002BB18, 0x8007751E, delta);
+        append_view_plane(&next, 8, clip_negative_y, &scene_clip.negative_y, delta);
     }
     base = r_u32(0x80077500);
     other = r_u32(0x800774F8);
     delta = base - other;
-    if (x < (sint32)delta) w_u16(0x80077522, 32760);
+    if (x < (sint32)delta) scene_clip.right = 32760;
     else
     {
         if ((sint32)(base + (uint32)x) < (sint32)other) return 1;
-        ob_batch5_append_plane(&masks, &callbacks, 1, 0x8002BCC4, 0x80077522, delta);
+        append_view_plane(&next, 1, clip_right, &scene_clip.right, delta);
     }
     base = r_u32(0x80077500);
     other = r_u32(0x800774F8);
     delta = base + other;
-    if (x < (sint32)delta) w_u16(0x8007751C, 32760);
+    if (x < (sint32)delta) scene_clip.left = 32760;
     else
     {
         if ((sint32)other < (sint32)(0 - base - (uint32)x)) return 1;
-        ob_batch5_append_plane(&masks, &callbacks, 2, 0x8002BE6C, 0x8007751C, delta);
+        append_view_plane(&next, 2, clip_left, &scene_clip.left, delta);
     }
-    uint32 distance = r_u32(0x800774AC);
+    uint32 distance = scene_clip.scaled_far_z;
     base = r_u32(0x80077500);
     delta = distance - base;
-    if ((sint32)delta >= z) w_u16(0x8007752C, 32760);
+    if ((sint32)delta >= z) scene_clip.far_distance = 32760;
     else
     {
         if ((sint32)(distance + (uint32)z) < (sint32)base) return 1;
-        ob_batch5_append_plane(&masks, &callbacks, 16, 0x8002C018, 0x8007752C, delta);
+        append_view_plane(&next, 16, clip_far_depth, &scene_clip.far_distance, delta);
     }
     base = r_u32(0x80077500);
-    uint32 near_distance = r_u32(0x80077508);
+    uint32 near_distance = scene_clip.projection_z;
     delta = base - near_distance;
     if ((sint32)delta >= z)
     {
-        w_u16(0x80077520, 32760);
+        scene_clip.near_distance = 32760;
         return 0;
     }
-    uint32 far_distance = r_u32(0x800773B4);
+    uint32 far_distance = scene_clip.near_z;
     if ((sint32)base < (sint32)(far_distance - (uint32)z)) return 1;
-    w_u32(masks, 32);
-    w_u32(callbacks, 0x8002C16C);
-    uint32 count = r_u16(0x80077364);
-    w_u16(0x8007735C, delta);
+    next->mask = 32;
+    next->intersect = clip_near_depth;
+    scene_clip.projection_distance = (uint16)(delta);
     base = r_u32(0x80077500);
-    far_distance = r_u32(0x800773B4);
-    w_u16(0x80077364, count + 1);
-    w_u16(0x80077520, base - far_distance);
+    far_distance = scene_clip.near_z;
+    ++clip_queue.view_count;
+    scene_clip.near_distance = (uint16)(base - far_distance);
     return 0;
 }
 
@@ -1675,11 +1333,11 @@ uint32 ob_game_800AB120(uint32 object, uint32 record, uint32 time)
         if (kind == 5) w_u32(state + 12, r_u32(state + 12) - 500);
         if (r_u32(object + 292) == 6) goto release_record;
         slot = (uint32)(sint32)r_s16(object + 326);
-        if (!r_u16(0x800CBA46 + slot * 104)) goto release_record;
+        if (!actor_slot_at(slot)->health) goto release_record;
         uint32 damage = ob_game_800B8FBC(object, source);
         if (!ob_game_800A52C4(object, (uint32)(sint32)(sint16)damage, 0xFFFFFFFF)) goto release_record;
         ob_game_800B9584(r_u32(object + 44), 600, 6, time);
-        ob_main_80011A24(0x800666C0, 255, 256, r_u32(object + 44), time, 0);
+        sound_play_at_node(0x800666C0, 255, 256, r_u32(object + 44), time, 0);
         goto release_record;
     }
     if (flags & 0x20040000)
@@ -1692,17 +1350,17 @@ uint32 ob_game_800AB120(uint32 object, uint32 record, uint32 time)
     {
         if (r_u32(object + 292) == 11)
         {
-            ob_main_80011A24(0x800660BC, 128, 256, r_u32(object + 44), time, 0);
+            sound_play_at_node(0x800660BC, 128, 256, r_u32(object + 44), time, 0);
             goto release_record;
         }
         if (flags & 0x10000)
         {
-            sub_80045A7C(r_u32(object + 44), time);
+            ob_set_object_time(r_u32(object + 44), time);
             w_u32(r_u32(object + 124), 0);
-            sub_80045A44(r_u32(object + 44), 0x8006C160);
+            set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){0});
             goto release_record;
         }
-        sub_80045A7C(r_u32(object + 44), time);
+        ob_set_object_time(r_u32(object + 44), time);
         ob_game_800AC640(object, 1);
         sub_80047FF0(record);
         ob_draft_unresolved_call(0x800AC6F8, 2, object, time);
@@ -1711,17 +1369,17 @@ uint32 ob_game_800AB120(uint32 object, uint32 record, uint32 time)
     }
     if (flags & 2)
     {
-        sub_80045A7C(r_u32(object + 44), time);
+        ob_set_object_time(r_u32(object + 44), time);
         ob_game_800AC640(object, 1);
         sub_80047FF0(record);
         ob_draft_unresolved_call(0x800AC6F8, 2, object, time);
         goto record_contact;
     }
     if (!(flags & 0x200)) goto release_record;
-    sub_80045A7C(r_u32(object + 44), time);
+    ob_set_object_time(r_u32(object + 44), time);
     sub_80047FF0(record);
     slot = (uint32)(sint32)r_s16(object + 326);
-    if (r_u16(0x800CBA46 + slot * 104))
+    if (actor_slot_at(slot)->health)
     {
         uint32 angles = r_u32(object + 124);
         uint32 node = r_u32(object + 44);
@@ -1736,7 +1394,7 @@ release_record:
     sub_80047FF0(record);
 finish:
     slot = (uint32)(sint32)r_s16(object + 326);
-    uint32 result = r_u16(0x800CBA46 + slot * 104);
+    uint32 result = actor_slot_at(slot)->health;
     if (!result) return ob_game_800AB4E4(object, time);
     return result;
 }
@@ -1749,15 +1407,15 @@ uint32 ob_game_800A0278(uint32 object, uint32 record, uint32 time)
     uint32 owner = r_u32(r_u32(object + 108));
     if (flags & 0x8020)
     {
-        sub_80045A7C(r_u32(source + 44), time);
-        sub_80045A7C(r_u32(object + 44), time);
+        ob_set_object_time(r_u32(source + 44), time);
+        ob_set_object_time(r_u32(object + 44), time);
         w_u32(object + 280, time);
         w_u16(object + 300, r_u16(source + 302));
         if ((sint32)time < (sint32)(r_u32(source + 280) + 50)) w_u32(r_u32(source + 124), 0);
         else
         {
             uint32 slot = (uint32)(sint32)r_s16(source + 326);
-            if (r_u16(0x800CBA46 + slot * 104)) ob_game_800A52C4(source, 16, 0xFFFFFFFF);
+            if (actor_slot_at(slot)->health) ob_game_800A52C4(source, 16, 0xFFFFFFFF);
         }
         w_u32(source + 280, time);
         uint32 contact = r_u16(object + 302);
@@ -1768,7 +1426,7 @@ uint32 ob_game_800A0278(uint32 object, uint32 record, uint32 time)
         w_u32(r_u32(owner + 116) + 12, time + 1000);
         w_u8(r_u32(owner + 116) + 16, 3);
         sub_80047FF0(record);
-        sub_80045A44(r_u32(object + 44), 0x8006C160);
+        set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){0});
         ob_game_800A1CA8(owner, 2, time);
         ob_game_800A1BD4(owner, 3);
         return ob_game_800A1BD4(owner, 0);
@@ -1804,9 +1462,9 @@ uint32 ob_game_800A0278(uint32 object, uint32 record, uint32 time)
     if (amount < r_u16(data + 40 + field))
     {
         w_u16(data + 40 + field, r_u16(data + 40 + field) - damage);
-        uint32 result = r_u32(0x800C835C) - (uint32)amount;
+        uint32 result = level_hud.health - (uint32)amount;
         w_u16(shape + 56, r_u16(shape + 56) | 0x4000);
-        w_u32(0x800C835C, result);
+        level_hud.health = result;
         return result;
     }
     w_u16(data + 36 + field, 0xFFFF);
@@ -1817,7 +1475,7 @@ uint32 ob_game_800A0278(uint32 object, uint32 record, uint32 time)
     w_u8(0x800CBA5D + slot * 104, r_u8(0x800CBA5D + slot * 104) | flag);
     uint32 index = r_u8(data + 44 + field / 2);
     w_u32(0x800D5C98 + index * 4, 0);
-    ob_main_80011A24(0x800687C8, 191, 256, r_u32(object + 44), time, 0);
+    sound_play_at_node(0x800687C8, 191, 256, r_u32(object + 44), time, 0);
     uint32 result = ob_game_800BCAA0(object);
     if (shape)
     {

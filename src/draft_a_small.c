@@ -1,3 +1,9 @@
+#include "native_heap.h"
+#include "scene_matrices.h"
+#include "collision_slots.h"
+#include "frame.h"
+#include "session.h"
+#include "sound.h"
 #include "draft_signatures.h"
 #include "native_timers.h"
 #include "psx.h"
@@ -14,7 +20,7 @@ uint32 sub_80026898(uint32 a1, uint32 a2)
     FUNCTION_MARKER(0x80026898u, "SLES_008.65");
     uint32 payload = r_u32(a1);
     w_u16(payload - 2u, a2);
-    return sub_800276B4(payload - 40u);
+    return notify_resource_load(payload - 40u);
 }
 
 uint32 sub_800268E8(uint32 a1, uint32 a2)
@@ -36,30 +42,6 @@ uint32 sub_80026758(uint32 a1)
     return ob_draft_unresolved_call(0x80027154u, 1u, block);
 }
 
-uint32 sub_80011DC0(uint32 a1, uint32 a2)
-{
-    FUNCTION_MARKER(0x80011DC0u, "SLES_008.65");
-    return sub_8001F5DC(a1, a2 & 255u);
-}
-
-uint32 sub_80011DF0(uint32 a1, uint32 product_low)
-{
-    FUNCTION_MARKER(0x80011DF0u, "SLES_008.65");
-    if ((sint32)product_low < 0) product_low += 255u;
-    return sub_8001F64C(a1, (product_low >> 8) & 255u);
-}
-
-uint32 sub_80012184(void)
-{
-    FUNCTION_MARKER(0x80012184u, "SLES_008.65");
-    return sub_8001E540();
-}
-
-void sub_80054CEC(void)
-{
-    FUNCTION_MARKER(0x80054CECu, "SLES_008.65");
-    w_u32(0x800771E0u, 0u);
-}
 
 void nullsub_18(void)
 {
@@ -80,22 +62,6 @@ void sub_800558F4(void)
     ob_native_timers_critical(1u);
 }
 
-void sub_80063CD8(void)
-{
-    FUNCTION_MARKER(0x80063CD8u, "SLES_008.65");
-    xport_bios_stop_card();
-}
-
-uint32 sub_80017554(void)
-{
-    FUNCTION_MARKER(0x80017554u, "SLES_008.65");
-    sub_80026758(0x8006601Cu);
-    uint32 result = r_u32(0x80066028u);
-    if (result == 0u) result = sub_80026758(0x80066020u);
-    w_u32(0x80066024u, 0u);
-    return result;
-}
-
 uint32 sub_80045490(uint32 object, uint32 time)
 {
     FUNCTION_MARKER(0x80045490u, "SLES_008.65");
@@ -112,43 +78,12 @@ uint32 sub_8004E614(uint32 a1)
     return ob_draft_unresolved_call(0x80043664u, 1u, a1);
 }
 
-uint32 sub_80045A44(uint32 a1, uint32 a2)
-{
-    FUNCTION_MARKER(0x80045A44u, "SLES_008.65");
-    uint32 y = r_u32(a2 + 4u);
-    uint32 z = r_u32(a2 + 8u);
-    w_u32(a1 + 132u, r_u32(a2));
-    w_u32(a1 + 136u, y);
-    w_u32(a1 + 140u, z);
-    return sub_80045ADC(a1);
-}
-
-uint32 sub_80045378(uint32 a1, uint32 a2, uint32 a3)
-{
-    FUNCTION_MARKER(0x80045378u, "SLES_008.65");
-    sub_800455DC(a1, a2);
-    uint32 x = r_u32(a1 + 108u);
-    uint32 y = r_u32(a1 + 112u);
-    uint32 z = r_u32(a1 + 116u);
-    w_u32(a3, x);
-    w_u32(a3 + 4u, y);
-    w_u32(a3 + 8u, z);
-    return x;
-}
-
-uint32 sub_800292B0(uint32 a1, uint32 a2)
-{
-    FUNCTION_MARKER(0x800292B0u, "SLES_008.65");
-    uint32 shift = sub_800292EC(a1, a2);
-    return ((uint32)sub_80028614(a2) & 65535u) << (shift & 31u);
-}
-
 uint32 sub_800257CC(uint32 a1)
 {
     FUNCTION_MARKER(0x800257CCu, "SLES_008.65");
     if ((r_u32(a1) & 3u) == 1u)
     {
-        sub_80025A9C(a1);
+        load_resource_block(a1);
         if ((r_u32(a1) & 3u) == 0u)
         {
             uint32 refs = r_u32(a1) - 6u;
@@ -166,37 +101,6 @@ uint32 sub_80025700(uint32 a1)
     uint32 refs = r_u32(handle) - 6u;
     w_u16(refs, r_u16(refs) + 1u);
     return r_u32(handle);
-}
-
-uint32 sub_800292EC(uint32 a1, uint32 a2)
-{
-    FUNCTION_MARKER(0x800292ECu, "SLES_008.65");
-    uint32 x = r_u32(a1), y = r_u32(a1 + 4u), z = r_u32(a1 + 8u);
-    if ((sint32)x < 0) x = 0u - x;
-    if ((sint32)y < 0) y = 0u - y;
-    if ((sint32)z < 0) z = 0u - z;
-    uint32 magnitude = x | y | z, shift = 0u;
-    while (magnitude > 32767u) { magnitude >>= 1; ++shift; }
-    w_u16(a2, (uint32)(r_s32(a1) >> shift));
-    w_u16(a2 + 2u, (uint32)(r_s32(a1 + 4u) >> shift));
-    w_u16(a2 + 4u, (uint32)(r_s32(a1 + 8u) >> shift));
-    return shift;
-}
-
-uint32 sub_80046124(uint32 a1)
-{
-    FUNCTION_MARKER(0x80046124u, "SLES_008.65");
-    uint32 table = r_u32(0x80077140u);
-    w_u32(table + a1 * 4u, 0u);
-    if (a1 == r_u32(0x80077260u))
-    {
-        uint32 index = a1 - 1u;
-        while ((sint32)index >= 0 && r_u32(table + index * 4u) == 0u) --index;
-        w_u32(0x80077260u, index);
-    }
-    uint32 result = r_u32(0x8007755Cu) + 1u;
-    w_u32(0x8007755Cu, result);
-    return result;
 }
 
 uint32 sub_800480A8(uint32 a1)
@@ -298,7 +202,7 @@ uint32 sub_8004CE64(uint32 a1, uint32 a2)
         if ((r_u16(cursor + 38u) & mask) == 0u)
         {
             uint32 flags = r_u16(cursor + 38u);
-            w_u32(0x80077350u, r_u8(cursor + 54u));
+            gpu_packets.order_slot = r_u8(cursor + 54u);
             ++count;
             sub_800442F0(r_u32(cursor + 24u), r_u8(cursor + 55u) != 0u ? 0x4800u : 0u,
                 (flags & 2u) == 0u);
@@ -339,108 +243,11 @@ uint32 sub_800464BC(uint32 a1)
     /* TODO Bind helpers outside the chosen translation set */
     ob_draft_unresolved_call(0x80043C18u, 1u, a1 + 36u);
     if (r_u32(a1 + 28u) == 0u) sub_80046CAC(a1);
-    sub_80046124(r_u32(a1 + 24u));
+    free_collision_slot(r_u32(a1 + 24u));
     ob_draft_unresolved_call(0x80043C18u, 1u, a1 + 204u);
     return ob_draft_unresolved_call(0x80043664u, 1u, a1);
 }
 
-uint32 sub_8001F5DC(uint32 a1, uint32 a2)
-{
-    FUNCTION_MARKER(0x8001F5DCu, "SLES_008.65");
-    uint32 result = r_u8(0x8006C00Cu);
-    if (result != 0u)
-    {
-        result = a1 < 24u;
-        if (a1 != 0xFFFFFFFFu)
-        {
-            result = a1 * 8u;
-            if (a1 < 24u)
-            {
-                uint32 voice = (uint32)-2146990780 + a1 * 28u;
-                result = r_u32(voice) & 2u;
-                if (result != 0u)
-                {
-                    w_u8(voice + 20u, a2);
-                    return sub_8001FDA4(a1);
-                }
-            }
-        }
-    }
-    return result;
-}
-
-uint32 sub_8001F64C(uint32 a1, uint32 a2)
-{
-    FUNCTION_MARKER(0x8001F64Cu, "SLES_008.65");
-    uint32 result = r_u8(0x8006C00Cu);
-    if (result != 0u)
-    {
-        result = a1 < 24u;
-        if (a1 != 0xFFFFFFFFu)
-        {
-            result = a1 * 8u;
-            if (a1 < 24u)
-            {
-                result = a2 & 255u;
-                uint32 voice = (uint32)-2146990780 + a1 * 28u;
-                if ((r_u32(voice) & 2u) != 0u)
-                {
-                    uint64_t scaled = UINT64_C(2155905153) * result * r_u8(0x8006C010u);
-                    w_u8(voice + 18u, (uint32)(scaled >> 32) >> 7);
-                    return sub_8001FDA4(a1);
-                }
-            }
-        }
-    }
-    return result;
-}
-
-uint32 sub_8001FDA4(uint32 sound_slot)
-{
-    FUNCTION_MARKER(0x8001FDA4u, "SLES_008.65");
-    uint32 mode = r_u8(0x80078BECu);
-    if (mode == 2u) return sub_8001FEDC(sound_slot);
-    if (mode >= 3u)
-    {
-        /* The mode-three identity helper receives the already computed result four */
-        if (mode == 3u) return 4u;
-        /* TODO: Bind the nonselected stereo voice-volume helper */
-        if (mode == 4u) return ob_draft_unresolved_call(0x8001FFC0u, 1u, sound_slot);
-        return 4u;
-    }
-    /* TODO: Bind the nonselected mono voice-volume helper */
-    if (mode == 1u) return ob_draft_unresolved_call(0x8001FE3Cu, 1u, sound_slot);
-    return 1u;
-}
-
-uint32 sub_8001DDA0(void)
-{
-    FUNCTION_MARKER(0x8001DDA0u, "SLES_008.65");
-    uint32 result = r_u8(0x8006C00Cu);
-    if (result != 0u)
-    {
-        result = r_u8(0x8006C00Du);
-        if (result != 0u)
-        {
-            /* TODO Bind SDK sound adapters */
-            ob_draft_unresolved_call(0x80061748u, 1u, 0u);
-            result = ob_draft_unresolved_call(0x80062580u, 1u, 4u);
-            w_u8(0x8006C00Du, 0u);
-            w_u8(0x8006C00Eu, 0u);
-        }
-    }
-    return result;
-}
-
-uint32 sub_8002439C(void)
-{
-    FUNCTION_MARKER(0x8002439Cu, "SLES_008.65");
-    uint32 mode = r_u8(0x8006C22Fu);
-    if (mode == 1u) return sub_800117C8(2u);
-    if (mode < 2u) return mode == 0u ? sub_800117C8(1u) : 1u;
-    if (mode == 2u) return sub_800117C8(4u);
-    return 2u;
-}
 
 uint32 sub_80027ED8(uint32 a1)
 {
@@ -468,26 +275,6 @@ uint32 sub_80027CD0(uint32 a1)
     return 0xFFFFFFFFu;
 }
 
-uint32 sub_80055808(void)
-{
-    FUNCTION_MARKER(0x80055808u, "SLES_008.65");
-    w_u32((uint32)-2146925912, 0u);
-    uint32 result = sub_80026758((uint32)-2146925900);
-    w_u32(0x800771E4u, 0u);
-    return result;
-}
-
-uint32 sub_8005577C(uint32 a1)
-{
-    FUNCTION_MARKER(0x8005577Cu, "SLES_008.65");
-    w_u32(0x800771ECu, (a1 & 65535u) >> 1);
-    w_u32((uint32)-2146925912, 0u);
-    w_u32((uint32)-2146925900, 0u);
-    sub_80026694((uint32)-2146925900, r_u32(0x800771ECu) << 11, 0u);
-    w_u32(0x800771E4u, 1u);
-    return 1u;
-}
-
 uint32 sub_80026694(uint32 a1, uint32 a2, uint32 a3)
 {
     FUNCTION_MARKER(0x80026694u, "SLES_008.65");
@@ -498,6 +285,3 @@ uint32 sub_80026694(uint32 a1, uint32 a2, uint32 a3)
     /* TODO Preserve the null helper's incoming result carrier */
     return ob_draft_unresolved_call(0x800279CCu, 0u);
 }
-
-
-

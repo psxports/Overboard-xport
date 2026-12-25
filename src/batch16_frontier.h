@@ -7,6 +7,4 @@ void ob_resolve_shape_links(uint32 root);
 uint32 ob_find_typed_object(uint32 parent, uint32 type, uint32 identifier);
 uint32 ob_find_object_identifier(uint32 object, uint32 identifier);
 uint32 ob_next_shape(uint32 root, uint32 object);
-uint32 ob_find_sound_slot(void);
-uint32 ob_find_voice_slot(void);
 #endif

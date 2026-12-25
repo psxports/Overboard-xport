@@ -1,3 +1,5 @@
+#include "scene_matrices.h"
+#include "game_clock.h"
 #include "psx.h"
 #include "draft_signatures.h"
 #include "game_signatures.h"
@@ -59,11 +61,11 @@ uint32 ob_game_800B3AD0(uint32 object, uint32 angle_pointer, uint32 position)
     sub_8002AB48(temporary, (uint32)r_s16(parameters + 84u), matrix);
     sub_8002A870(matrix, (uint32)r_s16(parameters + 86u), temporary);
     sub_80045848(scene, temporary);
-    sub_80045B74(scene);
+    ob_invalidate_object_matrix(scene);
     for (uint32 axis = 0u; axis < 3u; ++axis)
         w_u32(vector + axis * 4u, r_u32(vector + axis * 4u) + r_u32(parameters + 68u + axis * 4u));
-    sub_80045A7C(scene, r_u32(0x80077334u));
-    sub_80045A44(scene, vector);
+    ob_set_object_time(scene, event_time_ms);
+    set_node_velocity(scene, (SCENE_VELOCITY){r_u32(vector), r_u32(vector + 4), r_u32(vector + 8)});
     uint32 result = 0x92490000u;
     for (uint32 axis = 0u; axis < 3u; ++axis)
     {

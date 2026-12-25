@@ -1,15 +1,7 @@
+#include "game_clock.h"
+#include "fixed_angles.h"
 #include "psx.h"
 #include "batch22_frontier.h"
-
-void ob_reset_file_setup(void)
-{
-    FUNCTION_MARKER(0x80054CA8u, "SLES_008.65");
-    w_u32(0x800896BCu, 0u);
-    w_u32(0x800896ECu, 0u);
-    w_u32(0x8007FA80u, 0u);
-    w_u32(0x80084A48u, 0u);
-    w_u32(0x800771D8u, 0u);
-}
 
 void ob_stamp_object_records(void)
 {
@@ -17,7 +9,7 @@ void ob_stamp_object_records(void)
     uint32 node = r_u32(0x80077594u);
     if (node == 0u)
         return;
-    uint32 timestamp = r_u32(0x800882BCu);
+    uint32 timestamp = simulation_ms;
     do
     {
         sint32 type = r_s16(node + 4u);
@@ -87,10 +79,10 @@ uint32 ob_rotate_matrix_rows14(uint32 source, uint32 angle, uint32 output)
     FUNCTION_MARKER(0x8002AF54u, "SLES_008.65");
     uint32 offset = (((angle & 0xFFFFu) + 8u) >> 4) << 1;
     sint32 first_x = r_s16(source);
-    sint32 cosine = r_s16(0x8006CB04u + offset);
+    sint32 cosine = angle_sine_q14[ANGLE_QUARTER_SAMPLES + offset / 2];
     uint32 first_cosine = (uint32)((sint64)first_x * cosine);
     sint32 first_z = r_s16(source + 4u);
-    sint32 sine = r_s16(0x8006C304u + offset);
+    sint32 sine = angle_sine_q14[offset / 2];
     uint32 first_sine = (uint32)((sint64)first_z * sine);
     sint32 negative_sine = -sine;
     uint32 first_negative = (uint32)((sint64)first_x * negative_sine);

@@ -1,3 +1,6 @@
+#include "native_heap.h"
+#include "draft_signatures.h"
+#include "native_extra_signatures.h"
 #include "psx.h"
 #include "batch5_frontier.h"
 #include "audit_frontier.h"
@@ -30,60 +33,11 @@ uint32 ob_align_value(uint32 value, uint32 alignment)
     return (value + mask) & ~mask;
 }
 
-uint32 ob_memory_set_slot_tail(uint32 identifier, uint32 value)
-{
-    FUNCTION_MARKER(0x80027AACu, "SLES_008.65");
-    uint32 slot = ob_memory_valid_slot_address(identifier & 0xFFFFu);
-    uint32 object = r_u32(slot);
-    w_u32(object + 12u, value);
-    return object;
-}
-
-uint32 ob_memory_set_word_for_payload(uint32 payload, uint32 value)
-{
-    FUNCTION_MARKER(0x800255F0u, "SLES_008.65");
-    uint32 identifier = ob_memory_find_identifier(payload);
-    return ob_memory_set_slot_word(identifier & 0xFFFFu, value);
-}
-
-uint32 ob_memory_set_tail_for_payload(uint32 payload, uint32 value)
-{
-    FUNCTION_MARKER(0x80025658u, "SLES_008.65");
-    uint32 identifier = ob_memory_find_identifier(payload);
-    return ob_memory_set_slot_tail(identifier & 0xFFFFu, value);
-}
-
-uint32 ob_init_geometry_callbacks(void)
-{
-    FUNCTION_MARKER(0x80035178u, "SLES_008.65");
-    ob_memory_set_word_for_payload(0x8006615Cu, 0x80034E10u);
-    ob_memory_set_word_for_payload(0x80066160u, 0x800349D8u);
-    ob_memory_set_word_for_payload(0x80066150u, 0x80034910u);
-    uint32 width = r_u32(0x800775DCu);
-    uint32 x = r_u32(0x800775E0u);
-    uint32 height = r_u32(0x80077370u);
-    uint32 y = r_u32(0x80077378u);
-    w_u32(0x80077608u, 0u);
-    w_u32(0x800773F4u, 0u);
-    uint32 result = width + 512u;
-    w_u32(0x800774D8u, result);
-    w_u32(0x800774DCu, x);
-    w_u32(0x800774B4u, height);
-    w_u32(0x800774B8u, y);
-    for (uint32 offset = 224u;; offset -= 16u)
-    {
-        w_u16(0x8007F8CCu + offset, 0u);
-        if (offset == 0u)
-            break;
-    }
-    return result;
-}
-
 uint32 ob_init_object_callbacks(void)
 {
     FUNCTION_MARKER(0x80033F48u, "SLES_008.65");
-    ob_memory_set_word_for_payload(0x80066144u, 0x80033528u);
-    return ob_memory_set_tail_for_payload(0x80066144u, 0x80033F24u);
+    register_resource_load(RESOURCE_MODEL, load_model_resource);
+    return register_resource_relocation(RESOURCE_MODEL, relocate_model_resource);
 }
 
 uint32 ob_reset_geometry_record(uint32 record)

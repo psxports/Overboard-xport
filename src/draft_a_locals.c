@@ -1,3 +1,9 @@
+#include "actor_slots.h"
+#include "world_grid.h"
+#include "native_runtime.h"
+#include "psx_spu.h"
+#include "game_clock.h"
+#include "frame.h"
 #include "psx.h"
 #include "draft_signatures.h"
 
@@ -65,17 +71,6 @@ uint32 sub_8004E644(uint32 a1)
     return result;
 }
 
-uint32 sub_80051400(uint32 a1, uint32 a2)
-{
-    FUNCTION_MARKER(0x80051400u, "SLES_008.65");
-    uint32 local = ob_draft_scratch_acquire(16u);
-    w_u32(local, (r_u32(a1) << 8) + r_u32(0x800775A8u));
-    w_u32(local + 8u, r_u32(0x800775B0u) - (r_u32(a1 + 8u) << 8));
-    uint32 result = sub_80051450(local, a2);
-    ob_draft_scratch_release(local);
-    return result;
-}
-
 uint32 sub_800340A0(uint32 a1)
 {
     FUNCTION_MARKER(0x800340A0u, "SLES_008.65");
@@ -88,7 +83,7 @@ uint32 sub_800340A0(uint32 a1)
     w_u16(result + 8u, value);
     uint32 frame = r_u16(a1 + 4u);
     w_u16(result + 10u, frame);
-    w_u32(result + 44u, frame + r_u32(0x800882BCu));
+    w_u32(result + 44u, frame + simulation_ms);
     w_u32(0x80077578u, result + 12u);
     ob_draft_scratch_release(local);
     return result;
@@ -137,7 +132,7 @@ uint32 sub_80016B88(uint32 a1)
     }
     uint32 rect = ob_draft_scratch_acquire(8u);
     w_u16(rect, 0u);
-    w_u16(rect + 2u, (r_u32(0x800773D0u) == 0u) << 8);
+    w_u16(rect + 2u, (frame_page == 0u) << 8);
     w_u16(rect + 4u, 384u);
     w_u16(rect + 6u, 256u);
     /* TODO Bind the SDK image transfer adapter */
@@ -146,43 +141,11 @@ uint32 sub_80016B88(uint32 a1)
     return sub_800257A0(a1);
 }
 
-uint32 sub_800223A0(uint32 a1)
-{
-    FUNCTION_MARKER(0x800223A0u, "SLES_008.65");
-    sint32 index = (sint32)a1;
-    uint32 rect = ob_draft_scratch_acquire(8u), second = (uint32)(index / 12) << 6;
-    uint32 active = r_u32(0x800773D0u);
-    w_u16(rect, (uint32)(index % 12) * 32u);
-    w_u16(rect + 2u, active != 0u ? second : second + 256u);
-    w_u16(rect + 4u, 32u);
-    w_u16(rect + 6u, 64u);
-    /* TODO Bind SDK image movement */
-    uint32 result = ob_draft_unresolved_call(0x8005C890u, 3u, rect, 176u,
-        active != 0u ? 352u : 96u);
-    ob_draft_scratch_release(rect);
-    return result;
-}
-
-uint32 sub_800129FC(uint32 a1)
-{
-    FUNCTION_MARKER(0x800129FCu, "SLES_008.65");
-    uint32 buffer = ob_draft_scratch_acquire(128u);
-    /* TODO Bind SDK buffer clear and card reads */
-    ob_draft_unresolved_call(0x80063FD8u, 3u, buffer, 0u, 128u);
-    sub_8001237C();
-    uint32 descriptor;
-    do { descriptor = sub_80013794(a1); }
-    while (ob_draft_unresolved_call(0x80063BC4u, 3u, descriptor, 0u, buffer) == 0u);
-    uint32 result = 0u;
-    if (sub_800122EC() == 0u && r_u8(buffer) == 77u) result = r_u8(buffer + 1u) == 67u;
-    ob_draft_scratch_release(buffer);
-    return result;
-}
-
 uint32 sub_80024B40(void)
 {
     FUNCTION_MARKER(0x80024B40u, "SLES_008.65");
-    ob_draft_unresolved_call(0x800A2D74u, 1u, r_u32(0x800882BCu));
+    restore_boss_position(simulation_ms);
+    ob_native_pump();
     return ob_draft_unresolved_call(0x80093C44u, 0u);
 }
 
@@ -190,11 +153,12 @@ void sub_80058D98(void)
 {
     FUNCTION_MARKER(0x80058D98u, "SLES_008.65");
     sub_800558E4();
-    /* TODO Bind the SDK shutdown adapters */
-    ob_draft_unresolved_call(0x80056438u, 1u, 0u);
-    ob_draft_unresolved_call(0x80056030u, 1u, 0u);
-    w_u8(r_u32(0x80073E44u), 0u);
-    w_u8(r_u32(0x80073E50u), 0u);
+    CdDataCallback(NULL);
+    ob_native_pump();
+    CdReadyCallback(NULL);
+    ob_native_pump();
+    w_u8(0x1F801800u, 0u);
+    w_u8(0x1F801803u, 0u);
     sub_800558F4();
 }
 

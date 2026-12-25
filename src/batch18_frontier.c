@@ -1,3 +1,4 @@
+#include "scene_matrices.h"
 #include "psx.h"
 #include "batch18_frontier.h"
 #include "draft_signatures.h"
@@ -131,9 +132,9 @@ uint32 ob_collect_geometry_indices(uint32 root, uint32 depth)
 {
     FUNCTION_MARKER(0x80039E68u, "SLES_008.65");
     uint32 output = r_u32(0x80077420u);
-    uint32 remaining = r_u32(0x8007759Cu);
+    uint32 remaining = geometry_scratch_remaining;
     uint32 visibility = r_u32(0x800773A4u);
-    uint32 threshold = r_u16(0x800775F0u);
+    uint32 threshold = mesh_state.polygon_count;
     uint32 temporary = (depth << 2) < remaining ? 0u : ob_draft_scratch_acquire(800u);
     uint32 stack = temporary != 0u ? temporary : r_u32(0x80077530u);
     uint32 result = ob_collect_geometry_tree(root, output, stack, visibility, threshold, 0);
@@ -146,9 +147,9 @@ uint32 ob_collect_geometry_callbacks(uint32 root, uint32 depth)
 {
     FUNCTION_MARKER(0x80039C30u, "SLES_008.65");
     uint32 output = r_u32(0x80077420u);
-    uint32 remaining = r_u32(0x8007759Cu);
+    uint32 remaining = geometry_scratch_remaining;
     uint32 visibility = r_u32(0x800773A4u);
-    uint32 threshold = r_u16(0x800775F0u);
+    uint32 threshold = mesh_state.polygon_count;
     uint32 temporary = (depth << 2) < remaining ? 0u : ob_draft_scratch_acquire(800u);
     uint32 stack = temporary != 0u ? temporary : r_u32(0x80077530u);
     uint32 result = ob_collect_geometry_tree(root, output, stack, visibility, threshold, 1);

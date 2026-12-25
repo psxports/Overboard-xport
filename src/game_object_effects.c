@@ -1,3 +1,5 @@
+#include "scene_matrices.h"
+#include "session.h"
 #include "psx.h"
 #include "game_signatures.h"
 #include "draft_signatures.h"
@@ -7,7 +9,8 @@ uint32 ob_game_800BF4FC(uint32 object, uint32 effect_data, uint32 secondary_attr
 {
     FUNCTION_MARKER(0x800BF4FCu, "GAME.BIN");
     uint32 nodes[4], details, index = 0u, node, result, type, callback, descriptor;
-    uint32 vectors, vector, transformed, position, matrix, record, model;
+    uint32 matrix, record, model;
+    SCENE_POSITION position;
     sint32 kind, parameter, y;
     nodes[0] = object;
     nodes[1] = r_u32(object + 136u);
@@ -70,10 +73,10 @@ uint32 ob_game_800BF4FC(uint32 object, uint32 effect_data, uint32 secondary_attr
             {
                 model = r_u32(object + 44u);
                 w_u32(object + 288u, 6u);
-                sub_80045A44(model, 0x8006C160u);
+                set_node_velocity(model, (SCENE_VELOCITY){0});
             }
             ob_draft_unresolved_call(0x800C0744u, 3u, object, 0u, context + (uint32)(sint32)r_s16(object + 308u));
-            sub_80045ADC(r_u32(object + 44u));
+            update_velocity_flags(r_u32(object + 44u));
             type = r_u32(object + 292u);
             if (type == 15u) w_u32(secondary_attributes + 4u, 65801u);
             else if (type == 16u) w_u32(secondary_attributes + 4u, 65806u);
@@ -96,41 +99,31 @@ uint32 ob_game_800BF4FC(uint32 object, uint32 effect_data, uint32 secondary_attr
             if (r_u32(r_u32(object + 108u) + 4u) == 17u)
             {
                 matrix = ob_draft_unresolved_call(0x8004545Cu, 2u, r_u32(object + 44u), context);
-                sub_80029F58((uint32)(sint32)r_s16(r_u32(0x800D6750u) + 16u), matrix);
-                vectors = ob_draft_scratch_acquire(36u);
-                position = vectors;
-                vector = vectors + 12u;
-                transformed = vectors + 24u;
-                w_u32(vector, 0u);
+                uint32 heading = r_u16(r_u32(0x800D6750u) + 16u);
+                ob_y_angle_matrix14(heading, matrix);
+                SCENE_VELOCITY velocity = {0};
                 if (r_u32(r_u32(0x800D6750u) + 4u) != 0u)
                 {
-                    w_u32(vector + 4u, 1500u);
-                    w_u32(vector + 8u, 1000u);
+                    velocity.y = 1500;
+                    velocity.z = 1000;
                 }
-                else
-                {
-                    w_u32(vector + 4u, 0u);
-                    w_u32(vector + 8u, 0u);
-                }
-                sub_80029B70(vector, matrix, transformed);
-                sub_80045A44(r_u32(object + 44u), transformed);
+                set_node_velocity(r_u32(object + 44u), rotate_velocity_y(velocity, heading));
                 sub_80045848(r_u32(object + 44u), matrix);
                 record = r_u32(0x800D6750u);
                 result = r_u32(record);
                 y = (sint32)r_u32(record + 4u);
                 node = r_u32(record + 8u);
-                w_u32(position, result);
-                w_u32(position + 4u, (uint32)y);
-                w_u32(position + 8u, node);
+                position.x = result;
+                position.y = (uint32)y;
+                position.z = node;
                 if (y < 0)
                 {
                     w_u32(r_u32(0x800D6750u) + 4u, 10u);
-                    w_u32(position + 4u, 10u);
+                    position.y = 10u;
                 }
-                sub_800458B4(r_u32(object + 44u), position, context);
-                sub_80045B74(r_u32(object + 44u));
+                set_node_position(r_u32(object + 44u), position, context);
+                ob_invalidate_object_matrix(r_u32(object + 44u));
                 w_u32(object + 288u, 8u);
-                ob_draft_scratch_release(vectors);
                 goto activate;
             }
             y = (sint32)r_u32(r_u32(0x800D6750u) + 4u);
@@ -142,23 +135,15 @@ uint32 ob_game_800BF4FC(uint32 object, uint32 effect_data, uint32 secondary_attr
             }
             else if (y < 0)
             {
-                vector = ob_draft_scratch_acquire(12u);
-                result = r_u32(0x8008FB54u);
-                node = r_u32(0x8008FB58u);
-                record = r_u32(0x8008FB5Cu);
-                w_u32(vector, result);
-                w_u32(vector + 4u, node);
-                w_u32(vector + 8u, record);
                 model = r_u32(object + 44u);
                 w_u32(object + 288u, 4u);
-                sub_80045A44(model, vector);
-                ob_draft_scratch_release(vector);
+                set_node_velocity(model, (SCENE_VELOCITY){.y = 2000});
             }
             else
             {
                 model = r_u32(object + 44u);
                 w_u32(object + 288u, 6u);
-                sub_80045A44(model, 0x8006C160u);
+                set_node_velocity(model, (SCENE_VELOCITY){0});
             }
             goto activate;
         }
@@ -177,18 +162,18 @@ uint32 ob_game_800BF4FC(uint32 object, uint32 effect_data, uint32 secondary_attr
     if (type == 156u)
     {
         ob_draft_unresolved_call(0x8004E66Cu, 1u, r_u32(object + 60u));
-        sub_80045A44(r_u32(object + 44u), 0x8006C160u);
+        set_node_velocity(r_u32(object + 44u), (SCENE_VELOCITY){0});
         result = r_u32(object + 136u);
         if (result != 0u)
         {
             ob_draft_unresolved_call(0x8004E66Cu, 1u, r_u32(result + 60u));
-            return sub_80045A44(r_u32(r_u32(object + 136u) + 44u), 0x8006C160u);
+            return set_node_velocity(r_u32(r_u32(object + 136u) + 44u), (SCENE_VELOCITY){0});
         }
         return result;
     }
     if (type == 159u)
     {
-        if (r_u8(0x8006C230u) < 2u) return 1u;
+        if (game_session.player_count < 2u) return 1u;
         return ob_draft_unresolved_call(0x8004E66Cu, 1u, r_u32(r_u32(object + 136u) + 60u));
     }
     return 159u;
@@ -226,7 +211,7 @@ create_stationary:
     w_u32(object + 56u, result);
     return result;
 activate:
-    sub_80045ADC(r_u32(object + 44u));
+    update_velocity_flags(r_u32(object + 44u));
 create_effect:
     return ob_draft_unresolved_call(0x800C0C88u, 4u, object, secondary_attributes, 0x800C36B8u, context);
 }

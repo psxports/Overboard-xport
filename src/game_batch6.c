@@ -1,3 +1,14 @@
+#include "navigation.h"
+#include "game_random.h"
+#include "native_cd_toc.h"
+#include "results.h"
+#include "session.h"
+#include "scene_matrices.h"
+#include "sound.h"
+#include "game_clock.h"
+#include "controls.h"
+#include "frame.h"
+#include "fixed_angles.h"
 #include "native_card.h"
 #include "xport.h"
 #include "psx.h"
@@ -5,14 +16,13 @@
 #include "game_signatures.h"
 #include "native_extra_signatures.h"
 #include "draft_signatures.h"
-#include "movie_player.h"
 
 uint32 ob_main_80015374(uint32 player, uint32 position)
 {
     FUNCTION_MARKER(0x80015374, "SLES_008.65");
-    uint32 scale = r_u32(0x8006C174);
+    const uint32 scale = HUD_SCALE;
     sint32 numerator = (sint32)(384 - scale * 106);
-    sint32 divisor = r_s8(0x8006C235) - 1;
+    sint32 divisor = (sint8)game_session.selected_count - 1;
     if (!divisor) return ob_native_missing_value(0x80015374, "BREAK 7 division by zero");
     if (divisor == -1 && numerator == INT32_MIN)
         return ob_native_missing_value(0x80015374, "BREAK 6 division overflow");
@@ -26,7 +36,6 @@ uint32 ob_main_80015374(uint32 player, uint32 position)
     uint32 short_x = (uint32)(sint32)(sint16)x;
     uint32 short_y = (uint32)(sint32)(sint16)y;
     sub_8001578C((sint32)index, (sint32)short_x, (sint32)short_y, 1);
-    scale = r_u32(0x8006C174);
     sub_80020FD4(r_u32(0x80065CE4 + index * 4), 0, 0, 63, 31,
         short_x, short_y, scale * 63, scale * 31, 0);
     uint32 attributes = r_u32(r_u32(player_cell) + 120);
@@ -41,14 +50,12 @@ uint32 ob_main_80015374(uint32 player, uint32 position)
         uint32 color = disabled ? 0 : 128;
         if (r_s8(data + weapon + 143) > 0) w_u8(data + weapon + 143, 0);
         uint32 x_offset = (uint32)(sint32)r_s16(0x80065DCC + weapon * 2);
-        scale = r_u32(0x8006C174);
         uint32 icon_x = short_x + x_offset * scale;
         uint32 y_offset = (uint32)(sint32)r_s16(0x80065DDC + weapon * 2);
         uint32 icon_y = short_y + y_offset * scale;
         sub_8002140C(r_u32(0x80065CC4 + weapon * 4), 0, 0, 15, 15,
             icon_x, icon_y, scale * 15, scale * 15, disabled, color, color, color);
     }
-    scale = r_u32(0x8006C174);
     uint32 ammunition_index = (uint32)(sint32)r_s8(0x800C5EED + weapon * 4);
     sub_80013C00((uint32)(sint32)r_s16(data + ammunition_index * 2 + 120), short_x + scale * 54, short_y + scale * 7);
     uint32 selected = (uint32)(sint32)r_s8(data + 177);
@@ -59,7 +66,6 @@ uint32 ob_main_80015374(uint32 player, uint32 position)
         do
         {
             uint32 x_offset = (uint32)(sint32)r_s16(table) + 3;
-            scale = r_u32(0x8006C174);
             uint32 y_offset = (uint32)(sint32)r_s16(0x80065DC0 + row * 2) - 37;
             sub_80020A70(short_x + x_offset * scale, short_y + y_offset * scale,
                 scale * 2, scale * 2, 255, 255, 32, 0);
@@ -70,7 +76,6 @@ uint32 ob_main_80015374(uint32 player, uint32 position)
             if (last < (sint32)row) break;
         } while (1);
     }
-    scale = r_u32(0x8006C174);
     return ob_main_80013DA4(r_u8(data + 44), short_x + scale * 29, short_y + scale * 10);
 }
 
@@ -87,18 +92,19 @@ static void ob_batch6_edge_gte(uint32 vertex)
     w_u32(0x1F800000, xport_gte_read_data(25));
 }
 
-uint32 ob_main_80033158(uint32 edge, uint32 output)
+uint32 clip_object_plane(uint32 edge, uint32 output)
 {
     FUNCTION_MARKER(0x80033158, "SLES_008.65");
-    uint32 mask = (uint32)1 << ((r_u16(0x80077380) + 8) & 31);
+    uint32 mask = (uint32)1 << ((scene_clip.plane_index + 8) & 31);
     uint32 vertex = r_u32(edge + 8);
+    uint32 second_vertex;
     w_u32(edge + 28, r_u32(edge + 28) | mask);
     uint32 link;
     if (r_u32(vertex + 16) & mask)
     {
         link = edge + 8;
         uint32 first = r_u32(edge + 4);
-        w_u32(0x80077570, vertex);
+        second_vertex = vertex;
         w_u16(edge + 42, 1);
         vertex = first;
     }
@@ -107,11 +113,10 @@ uint32 ob_main_80033158(uint32 edge, uint32 output)
         uint32 other = r_u32(edge + 4);
         link = edge + 4;
         w_u16(edge + 42, 0);
-        w_u32(0x80077570, other);
+        second_vertex = other;
     }
     ob_batch6_edge_gte(vertex);
     uint32 first_distance = (uint32)(r_s32(0x1F800000) >> 2);
-    uint32 second_vertex = r_u32(0x80077570);
     ob_batch6_edge_gte(second_vertex);
     uint32 plane = r_u32(0x80077414);
     uint32 second_distance = (uint32)(r_s32(0x1F800000) >> 2);
@@ -136,18 +141,6 @@ uint32 ob_main_80033158(uint32 edge, uint32 output)
         return ob_native_missing_value(0x80033158, "BREAK 6 division overflow");
     uint32 fraction = (uint32)(numerator / divisor);
     w_u16(edge + 34, delta);
-    if (inverse)
-    {
-        w_u16(0x800735D0, fraction);
-        second_vertex = r_u32(0x80077570);
-    }
-    else
-    {
-        second_vertex = r_u32(0x80077570);
-        w_u16(0x800735D0, fraction);
-    }
-    w_u16(0x800735D8, fraction);
-    w_u16(0x800735E0, fraction);
     uint32 vector = ob_draft_scratch_acquire(8);
     for (uint32 index = 0; index < 3; ++index)
     {
@@ -155,16 +148,17 @@ uint32 ob_main_80033158(uint32 edge, uint32 output)
         uint32 b = r_u16((inverse ? second_vertex : vertex) + 8 + index * 2);
         w_u16(vector + index * 2, a - b);
     }
-    uint32 controls[5];
-    for (uint32 index = 0; index < 5; ++index) controls[index] = r_u32(0x800735D0 + index * 4);
-    for (uint32 index = 0; index < 5; ++index) xport_gte_write_control(index, controls[index]);
+    xport_gte_write_control(0, (uint16)fraction);
+    xport_gte_write_control(1, 0);
+    xport_gte_write_control(2, (uint16)fraction);
+    xport_gte_write_control(3, 0);
+    xport_gte_write_control(4, (uint16)fraction);
     xport_gte_write_data(0, r_u32(vector));
     xport_gte_write_data(1, r_u32(vector + 4));
     xport_gte_execute(0x486012);
     w_u32(0x1F800000, xport_gte_read_data(25));
     w_u32(0x1F800004, xport_gte_read_data(26));
     w_u32(0x1F800008, xport_gte_read_data(27));
-    if (inverse) second_vertex = r_u32(0x80077570);
     uint32 origin = inverse ? second_vertex : vertex;
     for (uint32 index = 0; index < 3; ++index)
     {
@@ -194,15 +188,15 @@ uint32 ob_main_800184EC(void)
     uint32 size = 30;
     uint32 message = 0;
     uint32 phase = 0;
-    sint32 timer = r_s32(0x8008969C);
+    sint32 timer = (sint32)countdown_centiseconds;
     uint32 fixed_timer = (uint32)(timer / 100) * 100 + 90;
     sub_800544EC();
-    sub_80054CD8();
-    sub_8001E108();
-    ob_main_8001FB50();
+    game_clock_pause();
+    sound_mute_voices();
+    music_pause();
     do
     {
-        w_u32(0x8008969C, fixed_timer);
+        countdown_centiseconds = fixed_timer;
         sub_80054320();
         sub_8002D25C(0x8008CED0, (sint32)0x80086B70);
         if (phase != 1)
@@ -226,16 +220,16 @@ uint32 ob_main_800184EC(void)
         }
         if (phase == 1)
         {
-            if (sub_80054440(3))
+            if (ob_consume_button_edge(3))
             {
                 selected = 0;
                 phase = 2;
             }
             if (submenu == 0)
             {
-                if (sub_80054440(4)) selected = selected ? selected - 1 : 2;
-                else if (sub_80054440(6)) selected = selected == 2 ? 0 : selected + 1;
-                else if (sub_80054440(14))
+                if (ob_consume_button_edge(4)) selected = selected ? selected - 1 : 2;
+                else if (ob_consume_button_edge(6)) selected = selected == 2 ? 0 : selected + 1;
+                else if (ob_consume_button_edge(14))
                 {
                     if (selected == 0) phase = 2;
                     else if (selected == 1)
@@ -254,14 +248,14 @@ uint32 ob_main_800184EC(void)
             }
             else if (submenu == 1)
             {
-                if (sub_80054440(12))
+                if (ob_consume_button_edge(12))
                 {
                     submenu = 0;
                     sub_800544EC();
                     selected = 1;
                 }
-                else if (sub_80054440(7) || sub_80054440(5)) selected = selected == 3 ? 4 : 3;
-                else if (sub_80054440(14))
+                else if (ob_consume_button_edge(7) || ob_consume_button_edge(5)) selected = selected == 3 ? 4 : 3;
+                else if (ob_consume_button_edge(14))
                 {
                     if (selected == 3)
                     {
@@ -278,14 +272,14 @@ uint32 ob_main_800184EC(void)
             }
             else if (submenu == 2)
             {
-                if (sub_80054440(12))
+                if (ob_consume_button_edge(12))
                 {
                     submenu = 0;
                     sub_800544EC();
                     selected = 2;
                 }
-                else if (sub_80054440(7) || sub_80054440(5)) selected = selected == 5 ? 6 : 5;
-                else if (sub_80054440(14))
+                else if (ob_consume_button_edge(7) || ob_consume_button_edge(5)) selected = selected == 5 ? 6 : 5;
+                else if (ob_consume_button_edge(14))
                 {
                     if (selected == 5)
                     {
@@ -302,24 +296,27 @@ uint32 ob_main_800184EC(void)
             }
         }
         ob_draft_unresolved_call(0x800188E8, 5, phase, message, submenu, selected, size);
-        while (r_u32(0x80077620)) ob_native_pump();
+        while (frame_pending)
+        {
+            ob_native_pump();
+        }
         ob_draft_unresolved_call(0x8005C504, 1, 0);
-        w_u32(0x8007754C, r_u32(0x8007737C));
+        pending_frame = drawing_frame;
         sub_8002CFA8();
-        w_u32(0x80077620, 1);
+        frame_pending = 1;
     } while (phase != 3);
     sub_800544EC();
-    sub_80054CEC();
+    game_clock_resume();
     if (selected == 0)
     {
-        sub_8001E1E0();
-        ob_main_8001FBCC();
+        sound_restore_voices();
+        music_resume();
         return 0;
     }
     if (selected == 3)
     {
-        w_u32(0x8006C220, 0);
-        w_u32(0x8006C224, 0);
+        replay_playing = 0;
+        replay_recording = 0;
         return 1;
     }
     return selected == 5 ? 2 : 0;
@@ -353,14 +350,14 @@ uint32 ob_main_8003CC8C(uint32 context, uint32 last)
 {
     FUNCTION_MARKER(0x8003CC8C, "SLES_008.65");
     uint32 reverse = 0;
-    uint32 skip = r_u16(0x800775B4) * 2;
+    uint32 skip = scene_clip.vertex_count * 2;
     uint32 stream = r_u32(0x80077418) + skip;
-    uint32 mask = r_u16(0x800775A0);
-    uint32 flags = r_u16(0x800774E4) | r_u16(0x80077480);
+    uint32 mask = mesh_state.keep_flags;
+    uint32 flags = active_polygon_flags | mesh_state.set_flags;
     w_u32(0x80077418, stream);
-    w_u16(0x800774E4, flags);
+    active_polygon_flags = (uint16)(flags);
     flags &= mask;
-    w_u16(0x800774E4, flags);
+    active_polygon_flags = (uint16)(flags);
     if (flags & 1)
     {
         uint32 descriptor = r_u32(0x80077394);
@@ -396,7 +393,7 @@ uint32 ob_main_8003CC8C(uint32 context, uint32 last)
         w_u32(descriptor + 4, r_u32(stream));
         uint32 output = r_u32(0x80077648);
         uint32 node = r_u32(descriptor);
-        uint32 indexed = r_u16(0x800775A6);
+        uint32 indexed = mesh_state.indexed_attributes;
         stream += 4;
         w_u32(0x80077418, stream);
         if (indexed && (flags & 0x80))
@@ -426,7 +423,7 @@ uint32 ob_main_8003CC8C(uint32 context, uint32 last)
             {
                 uint32 input;
                 uint32 color;
-                if (r_u16(0x800774E4) & 0x80)
+                if (active_polygon_flags & 0x80)
                 {
                     uint32 normal = normals + r_u32(0x80077514) * 12;
                     ob_batch6_light_color(normal, r_u32(0x80077394) + 4);
@@ -471,7 +468,8 @@ uint32 ob_game_800B41FC(uint32 object, uint32 velocity)
             uint32 source = r_u32(node + 80);
             if (r_u32(source + 288) == 25)
             {
-                uint32 distance = ob_game_80099798(r_u32(object + 44) + 80, r_u32(source + 44) + 80);
+                uint32 distance = approximate_distance_xz(r_u32(r_u32(object + 44) + 80), r_u32(r_u32(object + 44) + 88),
+                r_u32(r_u32(source + 44) + 80), r_u32(r_u32(source + 44) + 88));
                 uint32 range = r_u16(node + 50) * 750;
                 if ((sint32)distance < (sint32)range)
                 {
@@ -479,7 +477,7 @@ uint32 ob_game_800B41FC(uint32 object, uint32 velocity)
                     uint32 target = r_u32(object + 44);
                     uint32 dz = r_u32(source + 88) - r_u32(target + 88);
                     uint32 dx = r_u32(source + 80) - r_u32(target + 80);
-                    uint32 heading = sub_80027F98(dz, dx);
+                    uint32 heading = angle_atan2(dz, dx);
                     range = r_u16(node + 50) * 750;
                     sint32 numerator = (sint32)(distance << 11);
                     sint32 divisor = (sint32)range;
@@ -498,10 +496,10 @@ uint32 ob_game_800B41FC(uint32 object, uint32 velocity)
                         if ((sint32)distance < (sint32)(radius * 375)) strength = radius * 100;
                         else strength = (uint32)((sint32)((radius * 750 - distance) * 200) / 750);
                         uint32 index = ((r_u16(node + 48) + 8) >> 4) * 2;
-                        sint32 product = (sint32)(strength * (uint32)(sint32)r_s16(0x8006C304 + index));
+                        sint32 product = (sint32)(strength * (uint32)(sint32)angle_sine_q14[index / 2]);
                         x_force += (uint32)(product / 16384);
                         index = ((r_u16(node + 48) + 8) >> 4) * 2;
-                        product = (sint32)(strength * (uint32)(sint32)r_s16(0x8006CB04 + index));
+                        product = (sint32)(strength * (uint32)(sint32)angle_sine_q14[ANGLE_QUARTER_SAMPLES + index / 2]);
                         z_force += (uint32)(product / 16384);
                     }
                 }
@@ -553,10 +551,10 @@ uint32 ob_game_800B83FC(uint32 node, uint32 count, uint32 step, uint32 time)
     w_u32(first + 60, 1);
     w_u8(first + 95, 1);
     w_u32(first + 36, 250);
-    uint32 random = sub_8001B008();
+    uint32 random = continuous_random15();
     uint32 x = r_u32(position) - 128 + (random & 255);
     uint32 y = r_u32(position + 4);
-    random = sub_8001B008();
+    random = continuous_random15();
     uint32 z = r_u32(position + 8) - 128 + (random & 255);
     sub_80029E54(second + 12);
     w_u8(second + 92, 3);
@@ -577,8 +575,8 @@ uint32 ob_game_800B83FC(uint32 node, uint32 count, uint32 step, uint32 time)
     uint32 result = 190;
     if (count == 1)
     {
-        w_u32(first + 32, (sub_8001B008() & 127) - 64);
-        w_u32(first + 40, (sub_8001B008() & 127) - 64);
+        w_u32(first + 32, (continuous_random15() & 127) - 64);
+        w_u32(first + 40, (continuous_random15() & 127) - 64);
         w_u32(first, x);
         w_u32(first + 4, y);
         w_u32(first + 8, z);
@@ -599,8 +597,8 @@ uint32 ob_game_800B83FC(uint32 node, uint32 count, uint32 step, uint32 time)
         uint32 index = 0;
         do
         {
-            w_u32(first + 32, (sub_8001B008() & 127) - 64);
-            w_u32(first + 40, (sub_8001B008() & 127) - 64);
+            w_u32(first + 32, (continuous_random15() & 127) - 64);
+            w_u32(first + 40, (continuous_random15() & 127) - 64);
             uint32 age = r_u32(first + 60);
             uint32 x_product = age * r_u32(node + 132);
             uint32 previous_y = y - (uint32)((sint32)(age * 250) >> 8);
@@ -642,7 +640,7 @@ uint32 ob_main_800188E8(uint32 phase, uint32 message, uint32 submenu, uint32 sel
     FUNCTION_MARKER(0x800188E8, "SLES_008.65");
     sint32 top = (sint32)(256 - height) / 2;
     ob_game_800BA1C8();
-    sub_80013FA4(r_u32(0x800882BC));
+    draw_game_hud(simulation_ms);
     sub_8002192C(0);
     sub_80020A70(0, 0, 384, 256, 80, 60, 44, 1);
     sub_8002192C(2);
@@ -669,23 +667,22 @@ uint32 ob_main_800188E8(uint32 phase, uint32 message, uint32 submenu, uint32 sel
             ob_main_800175A8(0x800102D0, (uint32)top + 83, selected == 5);
             ob_main_800175A8(0x800102DC, (uint32)top + 83, selected == 6);
         }
-        if (r_u8(0x8006C230) == 1)
+        if (game_session.player_count == 1)
         {
             uint32 x = 140;
             uint32 y = (uint32)top + 39;
-            for (uint32 index = 0; index < 6; ++index)
+            for (uint32 index = 0; game_session.level < CAMPAIGN_LEVELS && index < LEVEL_CODE_LENGTH; ++index)
             {
-                uint32 controller = r_u8(0x8006C231);
-                sint32 kind = r_s8(0x8006C264 + controller * 6 + index);
+                sint32 kind = level_codes[game_session.level][index];
                 if (kind >= 0 && kind <= 3)
                     sub_80021460(0x80066624 + (uint32)kind * 4, 0, 0, 16, 16, x, y, 0);
                 x += 18;
             }
         }
     }
-    if (r_u8(0x8006C230) == 1)
+    if (game_session.player_count == 1)
     {
-        uint32 multitap = ob_main_800541A8(0);
+        uint32 multitap = controller_multitap(0);
         if (!sub_800540F8(0))
         {
             ob_main_800175A8(multitap ? 0x80010370 : 0x80010344, 31, 1);
@@ -694,14 +691,14 @@ uint32 ob_main_800188E8(uint32 phase, uint32 message, uint32 submenu, uint32 sel
     }
     else
     {
-        uint32 multitap = ob_main_800541A8(0);
+        uint32 multitap = controller_multitap(0);
         uint32 configuration = r_u32(0x8006C130);
         if (configuration == 1 && !multitap)
         {
             ob_main_800175A8(0x80010388, 214, 1);
             ob_main_800175A8(0x8001035C, 224, 1);
         }
-        else if (configuration == 2 && !ob_main_800541A8(4))
+        else if (configuration == 2 && !controller_multitap(4))
         {
             ob_main_800175A8(0x8001039C, 214, 1);
             ob_main_800175A8(0x8001035C, 224, 1);
@@ -713,10 +710,10 @@ uint32 ob_main_800188E8(uint32 phase, uint32 message, uint32 submenu, uint32 sel
         }
     }
     if ((phase == 7 || phase == 3) && message) ob_main_800175A8(message, 124, 1);
-    sub_8004C944(r_u32(0x800882BC));
-    uint32 environment = r_u32(0x800773D0) ? 0x8008C6C8 : 0x8008CF70;
-    ob_draft_unresolved_call(0x8005B994, 2, r_u32(0x8007737C) + 112, environment);
-    return sub_8001FC60();
+    sub_8004C944(simulation_ms);
+    uint32 environment = frame_page ? 0x8008C6C8 : 0x8008CF70;
+    ob_draft_unresolved_call(0x8005B994, 2, drawing_frame->order_table_dma, environment);
+    return music_update();
 }
 
 static uint32 ob_batch6_contact_weight(uint32 first, uint32 second)
@@ -742,7 +739,7 @@ uint32 ob_game_800AD01C(uint32 object, uint32 time)
     uint32 second_resource = r_u32(second + 180);
     uint32 first_resource = r_u32(first + 180);
     if (r_s32(object + 280) < (sint32)(time - 500))
-        ob_main_80011A24(0x80067228, 128, 256, r_u32(object + 44), time, 0);
+        sound_play_at_node(0x80067228, 128, 256, r_u32(object + 44), time, 0);
     uint32 second_heading = r_u16(second + 168);
     if (r_s32(second + 164) < 0) second_heading = (second_heading + 0x8000) & 0xFFFF;
     uint32 first_heading = r_u16(first + 168);
@@ -752,8 +749,8 @@ uint32 ob_game_800AD01C(uint32 object, uint32 time)
     uint32 locals = ob_draft_scratch_acquire(32);
     uint32 dz = r_u32(first_position + 8) - r_u32(second_position + 8);
     uint32 dx = r_u32(first_position) - r_u32(second_position);
-    sub_80028280((sint32)dz, (sint32)dx, locals, locals + 4);
-    uint32 heading = r_u16(locals);
+    POLAR_VECTOR polar = vector_polar((sint32)dz, (sint32)dx);
+    uint32 heading = polar.angle;
     uint32 opposite = heading + 0x8000;
     /* The first computed weight has no consumer in the original */
     ob_batch6_contact_weight(second_heading, heading);
@@ -792,13 +789,13 @@ uint32 ob_game_800AD01C(uint32 object, uint32 time)
     uint32 result_x = r_u32(second + 132) + change_x;
     w_u32(locals + 16, result_x);
     uint32 result_z = r_u32(second + 140) + change_z;
-    uint32 quadrant = (r_u16(locals) + 0x2000) & 0xC000;
+    uint32 quadrant = (polar.angle + 0x2000) & 0xC000;
     w_u32(locals + 24, result_z);
     if (quadrant == 0 && (sint32)result_z > 0) w_u32(locals + 24, 0);
     else if (quadrant == 0x4000 && (sint32)result_x > 0) w_u32(locals + 16, 0);
     else if (quadrant == 0x8000 && (sint32)result_z < 0) w_u32(locals + 24, 0);
     else if (quadrant == 0xC000 && (sint32)result_x < 0) w_u32(locals + 16, 0);
-    uint32 result = sub_80045A44(r_u32(object + 44), locals + 16);
+    uint32 result = set_node_velocity(r_u32(object + 44), (SCENE_VELOCITY){r_u32(locals + 16), r_u32(locals + 20), r_u32(locals + 24)});
     ob_draft_scratch_release(locals);
     return result;
 }
@@ -898,7 +895,7 @@ uint32 ob_game_8009DEDC(uint32 object, uint32 record, uint32 time)
         if (size < 80)
         {
             ob_game_800B979C(r_u32(object + 44), (uint32)size, 6, time);
-            ob_main_80011A24(0x800666C4, 128, 320, r_u32(object + 44), time, 0);
+            sound_play_at_node(0x800666C4, 128, 320, r_u32(object + 44), time, 0);
             return ob_game_800BCAA0(object);
         }
         if (!killed) return 2;
@@ -919,14 +916,14 @@ uint32 ob_game_8009DEDC(uint32 object, uint32 record, uint32 time)
             if (size < 80)
             {
                 ob_game_800B979C(r_u32(object + 44), (uint32)size, 6, time);
-                ob_main_80011A24(0x800666C4, 128, 320, r_u32(object + 44), time, 0);
+                sound_play_at_node(0x800666C4, 128, 320, r_u32(object + 44), time, 0);
             }
             else ob_game_8009E3B0(object, 0, time);
             return ob_game_800BCAA0(object);
         }
     }
     sub_80047FF0(record);
-    sub_80045A7C(r_u32(object + 44), time);
+    ob_set_object_time(r_u32(object + 44), time);
     ob_batch6_bounce_axis(object, record + 16, 132);
     ob_batch6_bounce_axis(object, record + 20, 140);
     if (!(r_u32(record + 28) & 0x10000) && r_u32(object + 280) == time
@@ -939,7 +936,7 @@ uint32 ob_game_8009DEDC(uint32 object, uint32 record, uint32 time)
     uint32 contact = r_u16(source + 302);
     uint32 node = r_u32(object + 44);
     w_u16(object + 300, contact);
-    return sub_80045ADC(node);
+    return update_velocity_flags(node);
 }
 
 uint32 ob_main_80017C10(void)
@@ -951,7 +948,7 @@ uint32 ob_main_80017C10(void)
     uint32 message = 0;
     uint32 phase = 0;
     sub_800544EC();
-    sub_80054CD8();
+    game_clock_pause();
     ob_main_800121A4();
     do
     {
@@ -994,9 +991,9 @@ uint32 ob_main_80017C10(void)
         {
             if (submenu == 0)
             {
-                if (sub_80054440(4)) selected = selected ? selected - 1 : 2;
-                else if (sub_80054440(6)) selected = selected == 2 ? 0 : selected + 1;
-                else if (sub_80054440(14))
+                if (ob_consume_button_edge(4)) selected = selected ? selected - 1 : 2;
+                else if (ob_consume_button_edge(6)) selected = selected == 2 ? 0 : selected + 1;
+                else if (ob_consume_button_edge(14))
                 {
                     if (selected == 0)
                     {
@@ -1008,7 +1005,7 @@ uint32 ob_main_80017C10(void)
                         phase = 4;
                         sub_800544EC();
                         submenu = 1;
-                        selected = r_s8(0x8006C247) ? 3 : 4;
+                        selected = (sint8)arena_options.arena ? 3 : 4;
                     }
                     else if (selected == 2)
                     {
@@ -1020,34 +1017,34 @@ uint32 ob_main_80017C10(void)
             }
             else if (submenu == 1)
             {
-                if (sub_80054440(3) || sub_80054440(12))
+                if (ob_consume_button_edge(3) || ob_consume_button_edge(12))
                 {
                     submenu = 0;
                     sub_800544EC();
                     selected = 1;
                     phase = 6;
                 }
-                else if (sub_80054440(4))
+                else if (ob_consume_button_edge(4))
                 {
                     --selected;
                     if (selected < 3) selected = 12;
-                    if ((uint32)(sint32)r_s8(0x8006C247) == selected - 3)
+                    if ((uint32)(sint32)(sint8)arena_options.arena == selected - 3)
                     {
                         --selected;
                         if (selected < 3) selected = 12;
                     }
                 }
-                else if (sub_80054440(6))
+                else if (ob_consume_button_edge(6))
                 {
                     ++selected;
                     if (selected >= 13) selected = 3;
-                    if ((uint32)(sint32)r_s8(0x8006C247) == selected - 3)
+                    if ((uint32)(sint32)(sint8)arena_options.arena == selected - 3)
                     {
                         ++selected;
                         if (selected >= 13) selected = 3;
                     }
                 }
-                else if (sub_80054440(14))
+                else if (ob_consume_button_edge(14))
                 {
                     sub_800544EC();
                     message = 0x80010238;
@@ -1056,14 +1053,14 @@ uint32 ob_main_80017C10(void)
             }
             else if (submenu == 2)
             {
-                if (sub_80054440(3) || sub_80054440(12))
+                if (ob_consume_button_edge(3) || ob_consume_button_edge(12))
                 {
                     submenu = 0;
                     sub_800544EC();
                     selected = 2;
                 }
-                else if (sub_80054440(7) || sub_80054440(5)) selected = selected == 14 ? 13 : 14;
-                else if (sub_80054440(14))
+                else if (ob_consume_button_edge(7) || ob_consume_button_edge(5)) selected = selected == 14 ? 13 : 14;
+                else if (ob_consume_button_edge(14))
                 {
                     if (selected == 13)
                     {
@@ -1080,21 +1077,24 @@ uint32 ob_main_80017C10(void)
             }
         }
         ob_main_80018190(phase, message, submenu, selected, height);
-        while (r_u32(0x80077620)) {}
+        while (frame_pending)
+        {
+            ob_native_pump();
+        }
         ob_draft_unresolved_call(0x8005C504, 1, 0);
-        w_u32(0x8007754C, r_u32(0x8007737C));
+        pending_frame = drawing_frame;
         sub_8002CFA8();
-        sub_8001FC60();
-        w_u32(0x80077620, 1);
+        music_update();
+        frame_pending = 1;
     } while (phase != 3);
-    sub_80054CEC();
+    game_clock_resume();
     sub_800544EC();
-    w_u32(0x80089B78, 0);
+    round_state.game_over = 0;
     if (selected == 0) return 1;
     if (selected >= 3 && selected <= 12)
     {
-        w_u8(0x8006C247, selected - 3);
-        w_u8(0x8006C231, selected + 17);
+        arena_options.arena = (uint8)(selected - 3);
+        game_session.level = (uint8)(selected + 17);
         return 6;
     }
     return selected == 13 ? 2 : 0;
@@ -1103,11 +1103,11 @@ uint32 ob_main_80017C10(void)
 uint32 ob_main_80019360(uint32 phase, uint32 message, uint32 submenu, uint32 selected, uint32 height)
 {
     FUNCTION_MARKER(0x80019360, "SLES_008.65");
-    uint32 player = (uint32)(sint32)r_s16(0x800C4E70);
+    uint32 player = (uint32)(sint32)level_hud.player;
     uint32 data = r_u32(r_u32(0x8006C138 + player * 4) + 108);
     uint32 top = (uint32)((sint32)(256 - height) / 2);
     ob_game_800BA1C8();
-    sub_80013FA4(r_u32(0x800882BC));
+    draw_game_hud(simulation_ms);
     sub_8002192C(0);
     sub_80020A70(0, 0, 384, 256, 80, 60, 44, 1);
     sub_8002192C(2);
@@ -1115,30 +1115,30 @@ uint32 ob_main_80019360(uint32 phase, uint32 message, uint32 submenu, uint32 sel
     ob_main_800176C8(92, top, 200, height);
     if (phase == 1)
     {
-        if (r_s16(0x800D649C) > 0)
+        if ((sint16)level_hud.treasure_count > 0)
         {
             ob_main_800175A8(0x800103D0, top + 26, 1);
-            sint32 counter = r_s32(0x8006602C);
+            sint32 counter = (sint32)treasure_tally_frame;
             sint32 amount = r_s16(data + 32);
             uint32 text = ob_draft_scratch_acquire(32);
             if (amount < counter / 4)
             {
-                ob_draft_unresolved_call(0x80064028, 4, text, 0x800103E4, (uint32)amount, (uint32)(sint32)r_s16(0x800D649C));
+                ob_draft_unresolved_call(0x80064028, 4, text, 0x800103E4, (uint32)amount, (uint32)(sint32)(sint16)level_hud.treasure_count);
                 amount = r_s16(data + 32);
-                if (amount == r_s16(0x800D649C))
+                if (amount == (sint16)level_hud.treasure_count)
                 {
-                    if (r_u32(0x8006602C) == (uint32)amount * 4 + 5)
-                        sub_80011984(0x800660AC, 128, 15, 15, 256, 0, 0);
-                    if (r_u32(0x8006602C) & 8) ob_main_800175A8(0x800103F8, top + 81, 4);
+                    if (treasure_tally_frame == (uint32)amount * 4 + 5)
+                        sound_play_resource(0x800660AC, 128, 15, 15, 256, 0, 0);
+                    if (treasure_tally_frame & 8) ob_main_800175A8(0x800103F8, top + 81, 4);
                 }
             }
             else
             {
-                if (!(counter & 3)) sub_80011984(0x800660AC, 255, 15, 15, 256, 0, 0);
-                counter = r_s32(0x8006602C);
-                ob_draft_unresolved_call(0x80064028, 4, text, 0x800103E4, (uint32)(counter / 4), (uint32)(sint32)r_s16(0x800D649C));
+                if (!(counter & 3)) sound_play_resource(0x800660AC, 255, 15, 15, 256, 0, 0);
+                counter = (sint32)treasure_tally_frame;
+                ob_draft_unresolved_call(0x80064028, 4, text, 0x800103E4, (uint32)(counter / 4), (uint32)(sint32)(sint16)level_hud.treasure_count);
             }
-            w_u32(0x8006602C, r_u32(0x8006602C) + 1);
+            treasure_tally_frame = treasure_tally_frame + 1;
             ob_main_800175A8(text, top + 61, 3);
             ob_draft_scratch_release(text);
         }
@@ -1175,20 +1175,19 @@ uint32 ob_main_80019360(uint32 phase, uint32 message, uint32 submenu, uint32 sel
             }
         }
         uint32 x = 140;
-        for (uint32 index = 0; index < 6; ++index)
+        for (uint32 index = 0; game_session.level < CAMPAIGN_LEVELS && index < LEVEL_CODE_LENGTH; ++index)
         {
-            uint32 controller = r_u8(0x8006C231);
-            sint32 kind = r_s8(0x8006C264 + controller * 6 + index);
+            sint32 kind = level_codes[game_session.level][index];
             if (kind >= 0 && kind <= 3)
                 sub_80021460(0x80066624 + (uint32)kind * 4, 0, 0, 16, 16, x, top + 39, 0);
             x += 18;
         }
     }
-    else w_u32(0x8006602C, 0);
+    else treasure_tally_frame = 0;
     if ((phase == 7 || phase == 3) && message) ob_main_800175A8(message, 124, 1);
-    sub_8004C944(r_u32(0x800882BC));
-    uint32 environment = r_u32(0x800773D0) ? 0x8008C6C8 : 0x8008CF70;
-    return ob_draft_unresolved_call(0x8005B994, 2, r_u32(0x8007737C) + 112, environment);
+    sub_8004C944(simulation_ms);
+    uint32 environment = frame_page ? 0x8008C6C8 : 0x8008CF70;
+    return ob_draft_unresolved_call(0x8005B994, 2, drawing_frame->order_table_dma, environment);
 }
 
 uint32 ob_main_80018DB0(void)
@@ -1199,20 +1198,20 @@ uint32 ob_main_80018DB0(void)
     uint32 height = 30;
     uint32 message = 0;
     uint32 phase = 0;
-    sub_80024D54(4095);
-    ob_main_8001FAC8();
+    fade_music_volume(4095);
+    music_pause_or_stop();
     ob_draft_unresolved_call(0x80059CA8, 1, 0);
     ob_draft_unresolved_call(0x80059CA8, 1, 0);
-    uint32 track = (r_u8(0x8006C231) >> 2) * 5 + 10;
-    w_u32(0x8007FAD0, track);
-    sub_8001F9B0((sint32)track, 0);
-    sub_8001DF58(r_u8(0x8006C22E));
+    uint32 track = (game_session.level >> 2) * 5 + 10;
+    music.requested_track = track;
+    music_play((sint32)track, 0);
+    music_set_volume(game_options.music_volume);
     sub_800544EC();
-    sub_80054CD8();
+    game_clock_pause();
     ob_main_800121A4();
-    uint32 level = r_u8(0x8006C231) + 1;
-    w_u8(0x8006C231, level);
-    ob_main_8001D3C0(level & 255);
+    uint32 level = game_session.level + 1;
+    game_session.level = (uint8)(level);
+    checkpoint_advance(level & 255);
     do
     {
         sub_80054320();
@@ -1235,15 +1234,15 @@ uint32 ob_main_80018DB0(void)
         else if (phase == 7) phase = 3;
         if (submenu == 0)
         {
-            if (sub_80054440(4))
+            if (ob_consume_button_edge(4))
             {
                 selected = selected ? selected - 1 : 3;
             }
-            else if (sub_80054440(6))
+            else if (ob_consume_button_edge(6))
             {
                 selected = selected == 3 ? 0 : selected + 1;
             }
-            else if (sub_80054440(14))
+            else if (ob_consume_button_edge(14))
             {
                 if (selected == 0 || selected == 2)
                 {
@@ -1268,14 +1267,14 @@ uint32 ob_main_80018DB0(void)
         }
         else if (submenu == 1)
         {
-            if (sub_80054440(3) || sub_80054440(12))
+            if (ob_consume_button_edge(3) || ob_consume_button_edge(12))
             {
                 submenu = 0;
                 sub_800544EC();
                 selected = 3;
             }
-            else if (sub_80054440(7) || sub_80054440(5)) selected = selected == 5 ? 4 : 5;
-            else if (sub_80054440(14))
+            else if (ob_consume_button_edge(7) || ob_consume_button_edge(5)) selected = selected == 5 ? 4 : 5;
+            else if (ob_consume_button_edge(14))
             {
                 if (selected == 4)
                 {
@@ -1291,14 +1290,17 @@ uint32 ob_main_80018DB0(void)
             }
         }
         ob_main_80019360(phase, message, submenu, selected, height);
-        while (r_u32(0x80077620)) {}
-        sub_8001FC60();
+        while (frame_pending)
+        {
+            ob_native_pump();
+        }
+        music_update();
         ob_draft_unresolved_call(0x8005C504, 1, 0);
-        w_u32(0x8007754C, r_u32(0x8007737C));
+        pending_frame = drawing_frame;
         sub_8002CFA8();
-        w_u32(0x80077620, 1);
+        frame_pending = 1;
     } while (phase != 3);
-    sub_80054CEC();
+    game_clock_resume();
     sub_800544EC();
     if (selected == 0 || selected == 1) return 3;
     if (selected == 2) return 5;
@@ -1461,12 +1463,12 @@ uint32 ob_main_8002E968(uint32 first, uint32 second, uint32 output)
         {
             if (flags & 1)
             {
-                ob_main_8002F5FC(second, second + 70);
+                build_rotation_matrix(second, geometry_angles(second));
                 flags = r_u32(second + 48);
                 w_u16(second + 18, 0);
                 w_u32(second + 48, (flags & 0xFFFFFFE3) | 2);
             }
-            else ob_main_8002F594(second, 0x800770DC);
+            else set_geometry_rotation(second, (ROTATION_ANGLES){0});
         }
         uint32 vector = ob_draft_scratch_acquire(16);
         sub_8002FED4(first + 24, second, vector);
@@ -1533,7 +1535,7 @@ uint32 ob_main_8002E968(uint32 first, uint32 second, uint32 output)
     }
     else if ((r_u32(first + 48) & 1) && (r_u32(second + 48) & 1))
     {
-        ob_main_8002F5FC(output, second + 70);
+        build_rotation_matrix(output, geometry_angles(second));
         w_u16(output + 18, 0);
         w_u16(output + 20, 500);
         ob_batch6_rotate_transform(output, first + 70, 1);
@@ -1552,7 +1554,7 @@ uint32 ob_main_8002E968(uint32 first, uint32 second, uint32 output)
             w_u16(output + 18, 0);
         }
     }
-    else ob_main_8002F594(output, 0x800770DC);
+    else set_geometry_rotation(output, (ROTATION_ANGLES){0});
     if (check_normalization && r_u16(output + 20) < r_u16(output + 18) && !(r_u32(output + 48) & 0x10))
     {
         ob_main_8002F3D8(output);
@@ -1563,12 +1565,6 @@ uint32 ob_main_8002E968(uint32 first, uint32 second, uint32 output)
     return result;
 }
 
-static void ob_batch6_load_gte_matrix(uint32 matrix)
-{
-    uint32 words[5];
-    for (uint32 index = 0; index < 5; ++index) words[index] = r_u32(matrix + index * 4);
-    for (uint32 index = 0; index < 5; ++index) xport_gte_write_control(index, words[index]);
-}
 
 static void ob_batch6_transform_gte(uint32 vector)
 {
@@ -1587,11 +1583,9 @@ static void ob_batch6_store_gte_vector(uint32 output, uint32 shift)
     w_u16(output + 4, (uint32)((sint32)z >> shift));
 }
 
-uint32 ob_main_800322BC(uint32 object)
+uint32 build_object_planes(uint32 object)
 {
     FUNCTION_MARKER(0x800322BC, "SLES_008.65");
-    uint32 masks = r_u32(0x800775C4);
-    uint32 callbacks = r_u32(0x8007736C);
     uint32 scale = r_u16(r_u32(object + 28) + 76);
     if (scale == 256) scale = r_u16(r_u32(object + 24) + 8);
     else
@@ -1599,7 +1593,7 @@ uint32 ob_main_800322BC(uint32 object)
         scale = (scale * r_u16(r_u32(object + 24) + 8)) >> 8;
         if ((uint16)scale > 0xFF00) scale = 0xFF00;
     }
-    if (!r_u32(0x800774CC)) w_u16(0x80077324, 0);
+    if (!scene_clip.nesting) w_u16(0x80077324, 0);
     uint32 index = r_u16(0x80077324);
     uint32 input = object + 56;
     uint32 entry = 0x800897D8 + index * 8;
@@ -1617,7 +1611,7 @@ uint32 ob_main_800322BC(uint32 object)
     uint32 transform = r_u32(object + 28);
     w_u16(0x80077324, index);
     uint32 count = r_u16(0x80077324);
-    w_u16(0x80077638, 0);
+    clip_queue.object_count = 0;
     if (!count) return 0;
     uint32 position = transform + 24;
     scale &= 0xFFFF;
@@ -1678,15 +1672,15 @@ uint32 ob_main_800322BC(uint32 object)
         if ((sint32)distance < (sint32)radius)
         {
             if ((sint32)radius < (sint32)(0 - distance)) return 1;
-            ob_batch6_load_gte_matrix(0x80089668);
+            SetRotMatrix(&scaled_view_rotation);
             ob_batch6_transform_gte(0x1F80000C);
             ob_batch6_store_gte_vector(0x1F80001C, 0);
-            ob_batch6_load_gte_matrix(0x8008C8A8);
+            SetRotMatrix(&view_rotation);
             ob_batch6_transform_gte(normal);
             ob_batch6_store_gte_vector(0x1F800014, 0);
-            xport_gte_write_control(0, r_u16(0x8007763C));
-            uint32 third_scale = r_u16(0x80077640);
-            uint32 second_scale = r_u16(0x8007763E);
+            xport_gte_write_control(0, (uint16)scene_clip.inverse_scale.x);
+            uint32 third_scale = (uint16)scene_clip.inverse_scale.z;
+            uint32 second_scale = (uint16)scene_clip.inverse_scale.y;
             xport_gte_write_control(1, 0);
             xport_gte_write_control(3, 0);
             xport_gte_write_control(4, third_scale);
@@ -1703,7 +1697,7 @@ uint32 ob_main_800322BC(uint32 object)
             xport_gte_write_control(1, second_word);
             ob_batch6_transform_gte(0x1F80001C);
             distance = (uint32)((sint32)xport_gte_read_data(25) >> 2) << (shifts & 31);
-            if (r_u16(0x80077638) < 24)
+            if (clip_queue.object_count < 24)
             {
                 uint32 inverse = r_u16(entry + 4);
                 w_u8(output + 10, inverse);
@@ -1713,106 +1707,16 @@ uint32 ob_main_800322BC(uint32 object)
                 w_u32(output + 4, packed);
                 w_u16(output + 8, tail);
                 output += 12;
-                uint32 bit = (uint32)1 << ((r_u16(0x80077638) + 8) & 31);
-                w_u32(masks, bit);
-                masks += 4;
-                w_u32(callbacks, 0x80033158);
-                callbacks += 4;
-                w_u16(0x80077638, r_u16(0x80077638) + 1);
+                uint32 bit = (uint32)1 << ((clip_queue.object_count + 8) & 31);
+                CLIP_OPERATION *operation = &clip_queue.operations[clip_queue.object_count++];
+                operation->mask = bit;
+                operation->intersect = clip_object_plane;
             }
         }
         count = r_u16(0x80077324);
         ++index;
         entry += 8;
     } while ((sint32)index < (sint32)count);
-    return 0;
-}
-
-uint32 ob_main_8001C3B0(uint32 time)
-{
-    FUNCTION_MARKER(0x8001C3B0, "SLES_008.65");
-    sint32 count = r_s16(0x80077084);
-    if (count <= 0) return (uint32)count;
-    uint32 index = 0;
-    uint32 entry = 0x80083EC0;
-    do
-    {
-        if (r_s32(entry + 20) < (sint32)time)
-        {
-            sint32 state = r_s16(entry + 28);
-            sint32 direction = r_s16(entry + 30);
-            if (state == 0)
-            {
-                if (direction >= 0 && direction <= 3)
-                {
-                    uint32 angle = ((r_u16(entry + 24) + 8) >> 4) * 2;
-                    sint32 delta = 0x4000 - r_s16(0x8006C304 + angle);
-                    uint32 scale = r_u32(0x8006C174);
-                    if (direction == 0) w_u16(entry + 14, r_u16(entry + 14) + (uint32)(delta / 448) * scale);
-                    else if (direction == 1) w_u16(entry + 14, r_u16(entry + 14) - (uint32)(delta / 320) * scale);
-                    else if (direction == 2) w_u16(entry + 12, r_u16(entry + 12) + (uint32)(delta / 256) * scale);
-                    else w_u16(entry + 12, r_u16(entry + 12) - (uint32)(delta / 256) * scale);
-                }
-                uint32 angle = r_u16(entry + 24) + 1280;
-                w_u16(entry + 24, angle);
-                if ((sint16)angle >= 12288)
-                {
-                    uint32 y = r_u16(entry + 14);
-                    uint32 x = r_u16(entry + 12);
-                    w_u16(entry + 28, 1);
-                    w_u16(entry + 18, y);
-                    w_u16(entry + 16, x);
-                }
-            }
-            else if (state == 1)
-            {
-                if (direction >= 0 && direction <= 3)
-                {
-                    uint32 angle = ((r_u16(entry + 24) + 8) >> 4) * 2;
-                    sint32 delta = r_s16(0x8006CB04 + angle) - 0x4000;
-                    uint32 scale = r_u32(0x8006C174);
-                    sint32 divisor = direction < 2 ? 2560 : 6656;
-                    w_u16(entry + 14, r_u16(entry + 18) + (uint32)(delta / divisor) * scale);
-                    angle = ((r_u16(entry + 26) + 8) >> 4) * 2;
-                    delta = r_s16(0x8006CB04 + angle) - 0x4000;
-                    divisor = direction < 2 ? 4096 : 9216;
-                    w_u16(entry + 12, r_u16(entry + 16) + (uint32)(delta / divisor) * scale);
-                }
-                uint32 first_angle = r_u16(entry + 24) + 1792;
-                uint32 second_angle = r_u16(entry + 26) + 768;
-                w_u16(entry + 24, first_angle);
-                w_u16(entry + 26, second_angle);
-            }
-            else if (state == 2)
-            {
-                if (direction >= 0 && direction <= 3)
-                {
-                    uint32 delta = (uint32)(sint32)r_s16(entry + 24) * r_u32(0x8006C174);
-                    uint32 coordinate = entry + (direction < 2 ? 14 : 12);
-                    uint32 value = r_u16(coordinate);
-                    if (direction == 0 || direction == 2) value -= delta;
-                    else value += delta;
-                    w_u16(coordinate, value);
-                }
-                w_u16(entry + 24, r_u16(entry + 24) + 2);
-            }
-        }
-        uint32 difference = (uint32)(sint32)r_s16(entry + 18) - (uint32)(sint32)r_s16(entry + 14);
-        uint32 highlight = 0;
-        if (difference - 4 < 5)
-        {
-            if (difference == 8) highlight = 16;
-            else if (difference == 4 || difference == 7) highlight = 32;
-            else if (difference == 5 || difference == 6) highlight = 64;
-        }
-        sub_80020864(r_u32(entry), (uint32)(sint32)r_s16(entry + 4), (uint32)(sint32)r_s16(entry + 6),
-            (uint32)(sint32)r_s16(entry + 8), (uint32)(sint32)r_s16(entry + 10),
-            (uint32)(sint32)r_s16(entry + 12), (uint32)(sint32)r_s16(entry + 14), 0,
-            r_u8(entry + 32) + highlight, r_u8(entry + 33) + highlight, r_u8(entry + 34) + highlight);
-        ++index;
-        count = r_s16(0x80077084);
-        entry += 36;
-    } while ((sint32)index < count);
     return 0;
 }
 
@@ -1858,7 +1762,7 @@ uint32 ob_main_80032A68(uint32 vertices, uint32 count)
 {
     FUNCTION_MARKER(0x80032A68, "SLES_008.65");
     uint32 plane_index = 0;
-    uint32 plane_count = r_u16(0x80077638);
+    uint32 plane_count = clip_queue.object_count;
     uint32 plane = r_u32(0x80077560);
     if (!plane_count) return 0;
     uint32 bit_index = 8;
@@ -1912,7 +1816,7 @@ uint32 ob_main_80032A68(uint32 vertices, uint32 count)
             } while ((sint32)processed < total);
         }
         plane += 12;
-        plane_count = r_u16(0x80077638);
+        plane_count = clip_queue.object_count;
         ++plane_index;
         ++bit_index;
     } while ((sint32)plane_index < (sint32)plane_count);

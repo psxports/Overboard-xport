@@ -1,3 +1,7 @@
+#include "native_runtime.h"
+#include "actor_slots.h"
+#include "game_clock.h"
+#include "session.h"
 #include "psx.h"
 #include "draft_signatures.h"
 #include "game_signatures.h"
@@ -29,7 +33,7 @@ uint32 ob_game_800a4ad0(uint32 selector, uint32 descriptor)
             }
             else
             {
-                uint32 difficulty = r_u8(0x8006C22Cu);
+                uint32 difficulty = game_options.difficulty;
                 uint32 flags = r_u8(record + 24u);
                 if (!((difficulty == 0u && (flags & 1u) == 0u)
                     || (difficulty == 1u && (flags & 2u) == 0u)
@@ -45,27 +49,30 @@ uint32 ob_game_800a4ad0(uint32 selector, uint32 descriptor)
             if (create)
             {
                 record = r_u32(0x80077194u) + offset;
-                sint32 slot = (sint16)ob_game_800A50BC(record);
-                record = r_u32(0x80077194u) + offset;
-                uint32 table = r_u32(0x8007719Cu);
-                uint32 head = r_u32(table + (uint32)r_u16(record + 22u) * 4u);
-                uint32 node = 0x800CBA00u + (uint32)slot * 104u;
-                if (head == 0u)
+                sint32 slot = (sint16)actor_spawn(record);
+                if ((uint32)slot < ACTOR_SLOT_COUNT)
                 {
-                    w_u32(node + 72u, node);
-                    w_u32(table + (uint32)r_u16(record + 22u) * 4u, node);
-                }
-                else
-                {
-                    uint32 tail = head;
-                    while (r_u32(tail + 72u) != head)
-                        tail = r_u32(tail + 72u);
-                    w_u32(tail + 72u, node);
                     record = r_u32(0x80077194u) + offset;
-                    head = r_u32(r_u32(0x8007719Cu) + (uint32)r_u16(record + 22u) * 4u);
-                    w_u32(node + 72u, head);
+                    uint32 table = r_u32(0x8007719Cu);
+                    uint32 head = r_u32(table + (uint32)r_u16(record + 22u) * 4u);
+                    uint32 node = 0x800CBA00u + (uint32)slot * 104u;
+                    if (head == 0u)
+                    {
+                        w_u32(node + 72u, node);
+                        w_u32(table + (uint32)r_u16(record + 22u) * 4u, node);
+                    }
+                    else
+                    {
+                        uint32 tail = head;
+                        while (r_u32(tail + 72u) != head)
+                            tail = r_u32(tail + 72u);
+                        w_u32(tail + 72u, node);
+                        record = r_u32(0x80077194u) + offset;
+                        head = r_u32(r_u32(0x8007719Cu) + (uint32)r_u16(record + 22u) * 4u);
+                        w_u32(node + 72u, head);
+                    }
+                    w_u16(node + 88u, index);
                 }
-                w_u16(node + 88u, index);
             }
             ++index;
             offset += 28u;
@@ -106,20 +113,21 @@ uint32 ob_game_800a4ad0(uint32 selector, uint32 descriptor)
     return result;
 }
 
-uint32 ob_game_800A50BC(uint32 record)
+uint32 actor_spawn(uint32 record)
 {
     FUNCTION_MARKER(0x800A50BCu, "GAME.BIN");
-    /* TODO Bind the reached GAME slot allocator */
-    uint32 allocated = ob_draft_unresolved_call(0x800A0930u, 2u, record, r_u32(0x80077334u));
+    uint32 allocated = actor_slot_create(record, event_time_ms);
+    ob_native_pump();
     sint32 slot = (sint16)allocated;
+    if ((uint32)slot >= ACTOR_SLOT_COUNT) return UINT32_MAX;
     uint32 offset = (uint32)slot * 104u;
     if (r_u8(0x800CBA5Cu + offset) == 2u)
     {
         uint32 context = r_u32(0x80083E34u);
-        uint32 parameter = r_u32(0x80077334u);
-        w_u32(0x800C8350u, (uint32)slot);
-        /* TODO Bind the reached GAME dependent object constructor */
-        uint32 object = ob_draft_unresolved_call(0x800BC3D8u, 3u, context, record, parameter);
+        uint32 parameter = event_time_ms;
+        pending_actor_slot = (uint32)slot;
+        uint32 object = ob_game_800BC3D8(context, record, parameter);
+        ob_native_pump();
         if (object != 0u)
         {
             w_u16(object + 326u, allocated);

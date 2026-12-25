@@ -1,3 +1,6 @@
+#include "native_heap.h"
+#include "draft_signatures.h"
+#include "sound.h"
 #include "psx.h"
 #include "batch7_frontier.h"
 #include "audit_frontier.h"
@@ -11,18 +14,17 @@ uint32 ob_init_base_record(uint32 record, uint32 value)
     return record;
 }
 
-uint32 ob_init_audio_callback(void)
+uint32 register_resource_tree(void)
 {
     FUNCTION_MARKER(0x80044C58u, "SLES_008.65");
-    uint32 identifier = ob_memory_find_identifier(0x8006625Cu);
-    return ob_memory_set_slot_word(identifier & 0xFFFFu, 0x80044C90u);
+    return register_resource_load(RESOURCE_TREE, load_resource_tree);
 }
 
 uint32 ob_enable_audio_processing(void)
 {
     FUNCTION_MARKER(0x8001E050u, "SLES_008.65");
-    uint32 enabled = r_u8(0x8006C00Cu);
+    uint32 enabled = sound_settings.enabled;
     if (enabled != 0u)
-        w_u8(0x8006C011u, 1u);
+        sound_settings.effects_enabled = (uint8)(1u);
     return 1u;
 }
