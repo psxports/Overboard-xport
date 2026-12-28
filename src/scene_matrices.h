@@ -57,6 +57,7 @@ typedef struct
     sint16 camera[3];
     uint16 status;
     uint8 needs_projection;
+    float local[3];
 } CLIP_POINT;
 
 extern CLIP_POINT grid_bounds[3][8];
@@ -256,6 +257,12 @@ typedef struct
     uint16 flags, draw_flags, options, scale;
     SCENE_POSITION origin;
     SHAPE_TRANSFORM transform;
+    uint32 generation;
+    uint32 pickup_start, pickup_scale;
+    float pickup_heading, pickup_rate;
+    uint32 beacon_time, beacon_phase;
+    float beacon_gain;
+    uint16 beacon_heading;
 } SCENE_SHAPE;
 
 SCENE_SHAPE *scene_shape(uint32 handle);
@@ -394,9 +401,10 @@ typedef struct
 {
     uint32 xy, rgb;
     uint16 uv;
+    float local[3];
 } PROJECTED_VERTEX;
 
-void mesh_draw_clipped(const PROJECTED_VERTEX *vertices, MESH_EDGE *first, uint32 color, const FACE_MATERIAL *material);
+void mesh_draw_clipped(uint32 pose, const PROJECTED_VERTEX *vertices, MESH_EDGE *first, uint32 color, const FACE_MATERIAL *material);
 
 enum
 {
@@ -503,6 +511,7 @@ uint32 model_prepare_projection(const MATRIX *transform);
 extern MATRIX view_rotation;
 extern MATRIX scaled_view_rotation;
 extern MATRIX light_directions;
+const MATRIX *scene_light_colors(void);
 extern MATRIX model_lighting;
 extern uint32 scene_light_count;
 

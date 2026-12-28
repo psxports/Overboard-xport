@@ -274,6 +274,12 @@ static uint32 consume_pickup(uint32 object, uint32 time)
     uint32 geometry = scene_entry(object)->shape;
     uint32 shape = scene_entry(object)->collision;
     uint32 identifier = scene_shape(geometry)->scale;
+    SCENE_SHAPE *model = scene_shape(geometry);
+    const NODE_ROTATION *spin = scene_entry(object)->rotation;
+    model->pickup_start = time;
+    model->pickup_scale = identifier;
+    model->pickup_heading = (float)spin->y;
+    model->pickup_rate = spin->x || spin->z ? 0 : (float)(sint32)spin->rate_y / 100.0f;
     scene_entry(object)->parts.state = 11;
     scene_entry(object)->parts.voice = (sint16)identifier;
     suspend_collision_shape(shape);
@@ -498,6 +504,7 @@ uint32 tick_pickup(uint32 object, uint32 context, uint32 time)
             set_node_position(scene_entry(object)->node, initial_actor_placement(object)->position, time);
             resume_collision_shape(scene_entry(object)->collision, time);
             set_terrain_collision_enabled(scene_entry(object)->terrain, 1);
+            scene_shape(scene_entry(object)->shape)->pickup_scale = 0;
             set_shape_scale(scene_entry(object)->shape, scene_entry(object)->parts.voice);
             set_rotation_rates(scene_entry(object)->rotation, 0, 500, 0, 1);
             decrement_effect_counter(&scene_entry(object)->grid_effect);

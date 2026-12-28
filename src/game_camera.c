@@ -1,4 +1,5 @@
 #include "game_camera.h"
+#include "hd.h"
 #include "actor_slots.h"
 #include "game_clock.h"
 #include "session.h"
@@ -194,6 +195,7 @@ uint32 update_camera_for_players(uint32 time, uint32 player_count)
     sint32 offset_x;
     sint32 offset_y;
     sint32 offset_z;
+    uint16 heading = 0;
     MATRIX orientation = identity_q14;
     if ((game_camera.flags & 8) != 0)
     {
@@ -206,6 +208,7 @@ uint32 update_camera_for_players(uint32 time, uint32 player_count)
     else
     {
         const ACTOR_HEADING *transform = actor_heading(game_camera.heading_object);
+        heading = transform->angle;
         rotate_basis(&orientation, ROTATE_Y, transform->angle);
         offset_y = camera_product(distance, angle_sine_q14[angle_offset / 2]) / 16384;
         uint32 yaw_offset = 2 * ((transform->angle + 8u) >> 4);
@@ -228,6 +231,15 @@ uint32 update_camera_for_players(uint32 time, uint32 player_count)
         result = rotate_basis(&orientation, ROTATE_X, 15616);
         game_camera.orientation = orientation;
     }
+    float x = (float)(sint32)game_camera.target_x;
+    float z = (float)(sint32)game_camera.target_z;
+    if (player_count < 2)
+    {
+        const SCENE_NODE *target = scene_node(scene_entry(game_camera.target_object)->node);
+        x = (float)(sint32)target->world_precise.x / 256.0f;
+        z = (float)(sint32)target->world_precise.z / 256.0f;
+    }
+    hd_camera(x, z + extra_z, heading);
     return result;
 }
 

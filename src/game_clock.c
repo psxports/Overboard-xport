@@ -25,30 +25,65 @@ static uint32 timer_interval_ticks;
 uint32 countdown_centiseconds;
 
 GAME_CLOCK game_clock;
-static uint32 last_read_ms;
+static uint64 field_cursor;
+static uint64 round_fields;
+static uint32 clock_epoch;
+static int phase_ready;
+
+void game_clock_seed(void)
+{
+    field_cursor = xport_frame();
+    phase_ready = 0;
+    ++clock_epoch;
+}
+
+uint32 game_clock_pending(void)
+{
+    uint64 now = xport_frame();
+    if (now < field_cursor || now - field_cursor > 2 * FIELD_RATE)
+    {
+        game_clock_seed();
+        return 0;
+    }
+    // carry ordinary stalls across swaps, treat gaps over two seconds as suspension
+    uint64 debt = now - field_cursor;
+    return debt > 4 ? 4 : (uint32)debt;
+}
+
+uint32 game_clock_step(void)
+{
+    ++field_cursor;
+    ++round_fields;
+    phase_ready = 1;
+    return clock_epoch;
+}
+
+int game_clock_changed(uint32 epoch)
+{
+    return epoch != clock_epoch;
+}
+
+float game_clock_phase(void)
+{
+    uint64 now;
+    float phase = xport_frame_fract(&now);
+    return phase_ready && now == field_cursor ? phase : 1.0f;
+}
 
 void game_clock_reset(void)
 {
     FUNCTION_MARKER(0x80054CA8, "SLES_008.65");
     game_clock.elapsed_ticks = 0;
     game_clock.elapsed_ms = 0;
-    last_read_ms = 0;
+    round_fields = 0;
     timer_interval_ticks = 0;
 }
 
 uint32 game_clock_read(void)
 {
     FUNCTION_MARKER(0x80054C14, "SLES_008.65");
-    uint32 counter = 0;
-    if (game_clock.elapsed_ms)
-    {
-        counter = native_timers_get(0xF2000001);
-        native_pump();
-    }
-    uint32 now = game_clock.elapsed_ms + (sint32)(1000 * counter) / GAME_TICKS_PER_SECOND;
-    if (now > last_read_ms)
-        last_read_ms = now;
-    return last_read_ms;
+    // retain fractional milliseconds across fields and the original 25 ms input slices
+    return (uint32)(round_fields * 1000 * FIELD_RATE_DENOMINATOR / FIELD_RATE_NUMERATOR);
 }
 
 sint32 game_clock_pause(void)
@@ -62,6 +97,7 @@ void game_clock_resume(void)
 {
     FUNCTION_MARKER(0x80054CEC, "SLES_008.65");
     game_clock.paused = 0;
+    game_clock_seed();
 }
 
 static GAME_TIMER *timer_head;

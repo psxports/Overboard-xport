@@ -1,3 +1,4 @@
+#include "hd.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
@@ -115,6 +116,7 @@ uint32 draw_projected_model(const MODEL_DRAW *draw)
     native_pump();
     SetGeomScreen(scene_clip.focal_length);
     load_model_vertices(draw->model);
+    hd_terrain_begin(draw);
     project_model_vertices(draw->model);
     SetGeomScreen(scene_clip.scaled_focal_length);
     for (uint32 row = 0; row < 3; ++row)
@@ -383,6 +385,7 @@ void draw_model_record(MODEL_DRAW *draw)
             }
             else
             {
+                hd_terrain_begin(draw);
                 project_model_vertices(draw->model);
             }
             mesh_state.object_flags = draw->flags;
@@ -494,10 +497,12 @@ sint32 draw_model_variant(const MODEL_DRAW *draw)
         }
         mesh_state.vertex_count = model->header.vertices;
         load_model_vertices(model);
+        hd_terrain_begin(draw);
         project_model_vertices(model);
         if (!scene_clip.nesting)
             gpu_packets.tail = mesh_order_head();
         uint32 saved_tag = *gpu_packets.tail;
+        uint32 pose = hd_pose(draw);
         uint32 count = model->header.polygons;
         for (uint32 i = 0; i < count; ++i)
         {
@@ -511,7 +516,9 @@ sint32 draw_model_variant(const MODEL_DRAW *draw)
                 xy[corner] = mesh_buffers.sequence.xy[index];
             }
             uint32 flags = 2 | face->flags & 0x100;
+            uint8 *packet = gpu_packets.cursor;
             emit_material_face(&gpu_packets, xy, 4, flags, &face->material, NULL, NULL, FACE_VARIANT);
+            hd_face(pose, face, flags, packet, NULL);
         }
         *gpu_packets.tail = *gpu_packets.tail & 0xFF000000 | saved_tag & 0xFFFFFF;
         SetGeomScreen(scene_clip.scaled_focal_length);
@@ -552,6 +559,8 @@ uint32 model_enqueue(const MODEL_SUBMISSION *submission, uint32 cull, uint32 par
         if (vertical >= radius)
             return 0;
         sint32 horizontal = (uint32)(((sint64)(sint32)view.position.z * scene_clip.horizontal.z) >> 14) + (uint32)(((sint64)((sint32)view.position.x < 0 ? (sint32)(0u - (sint32)view.position.x) : (sint32)view.position.x) * scene_clip.horizontal.x) >> 14);
+        if (hd_margin() && scene_clip.focal_length && (sint32)view.position.z > 0)
+            horizontal -= (sint32)((sint64)hd_margin() * (sint32)view.position.z / scene_clip.focal_length);
         if (horizontal >= radius)
             return 0;
         if (radius < (horizontal < 0 ? (sint32)(0u - horizontal) : horizontal))

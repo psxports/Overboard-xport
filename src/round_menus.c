@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "round_menus.h"
+#include "hd.h"
 #include "collision_slots.h"
 #include "weapons.h"
 #include "actor_slots.h"
@@ -56,8 +57,19 @@ uint32 run_pause_menu(void)
     game_clock_pause();
     sound_mute_voices();
     music_pause();
+    uint64 menu_field = xport_frame();
+    int first_panel = 1;
     do
     {
+        uint64 now = xport_frame();
+        if (!first_panel && menu_field == now)
+        {
+            hd_paused_panel();
+            native_pump();
+            continue;
+        }
+        first_panel = 0;
+        menu_field = now;
         countdown_centiseconds = fixed_timer;
         snapshot_controller_flags();
         begin_scene_view();
@@ -166,16 +178,8 @@ uint32 run_pause_menu(void)
             }
         }
         draw_pause_panel(phase, message, submenu, selected, size);
+        hd_paused_panel();
         native_pump();
-        while (frame_pending)
-        {
-            native_pump();
-        }
-        DrawSync(0);
-        native_pump();
-        pending_frame = drawing_frame;
-        switch_frame_buffer();
-        frame_pending = 1;
     } while (phase != 3);
     clear_button_edges();
     game_clock_resume();
@@ -204,8 +208,19 @@ uint32 run_multiplayer_end_menu(void)
     clear_button_edges();
     game_clock_pause();
     reset_sound_processing();
+    uint64 menu_field = xport_frame();
+    int first_panel = 1;
     do
     {
+        uint64 now = xport_frame();
+        if (!first_panel && menu_field == now)
+        {
+            hd_paused_panel();
+            native_pump();
+            continue;
+        }
+        first_panel = 0;
+        menu_field = now;
         snapshot_controller_flags();
         begin_scene_view();
         switch (phase)
@@ -342,16 +357,9 @@ uint32 run_multiplayer_end_menu(void)
             }
         }
         draw_battle_panel(phase, message, submenu, selected, height);
-        while (frame_pending)
-        {
-            native_pump();
-        }
-        DrawSync(0);
+        hd_paused_panel();
         native_pump();
-        pending_frame = drawing_frame;
-        switch_frame_buffer();
         music_update();
-        frame_pending = 1;
     } while (phase != 3);
     game_clock_resume();
     clear_button_edges();
@@ -391,8 +399,19 @@ uint32 run_level_complete_menu(void)
     uint32 level = game_session.level + 1;
     game_session.level = (uint8)level;
     checkpoint_advance(level & 255);
+    uint64 menu_field = xport_frame();
+    int first_panel = 1;
     do
     {
+        uint64 now = xport_frame();
+        if (!first_panel && menu_field == now)
+        {
+            hd_paused_panel();
+            native_pump();
+            continue;
+        }
+        first_panel = 0;
+        menu_field = now;
         snapshot_controller_flags();
         begin_scene_view();
         if (phase == 0)
@@ -473,16 +492,9 @@ uint32 run_level_complete_menu(void)
             }
         }
         draw_level_panel(phase, message, submenu, selected, height);
-        while (frame_pending)
-        {
-            native_pump();
-        }
-        music_update();
-        DrawSync(0);
+        hd_paused_panel();
         native_pump();
-        pending_frame = drawing_frame;
-        switch_frame_buffer();
-        frame_pending = 1;
+        music_update();
     } while (phase != 3);
     game_clock_resume();
     clear_button_edges();
@@ -575,8 +587,6 @@ uint32 draw_pause_panel(uint32 phase, const char *message, uint32 submenu, uint3
 {
     FUNCTION_MARKER(0x800188E8, "SLES_008.65");
     sint32 top = (sint32)(256 - height) / 2;
-    draw_current_environment();
-    draw_game_hud(simulation_ms);
     append_draw_mode(0);
     append_solid_quad(0, 0, 384, 256, 80, 60, 44, 1);
     append_draw_mode(2);
@@ -647,8 +657,6 @@ uint32 draw_pause_panel(uint32 phase, const char *message, uint32 submenu, uint3
     }
     if ((phase == 7 || phase == 3) && message)
         draw_centered_panel_text(message, 124, 1);
-    draw_world_grid(simulation_ms);
-    prepend_clear_quad(frame_page);
     return music_update();
 }
 
@@ -694,8 +702,6 @@ uint32 draw_level_panel(uint32 phase, const char *message, uint32 submenu, uint3
     uint32 player = level_hud.player;
     PLAYER_STATE *stats = &scene_entry(player_roster.objects[player])->parts.player;
     uint32 top = (sint32)(256 - height) / 2;
-    draw_current_environment();
-    draw_game_hud(simulation_ms);
     append_draw_mode(0);
     append_solid_quad(0, 0, 384, 256, 80, 60, 44, 1);
     append_draw_mode(2);
@@ -785,8 +791,7 @@ uint32 draw_level_panel(uint32 phase, const char *message, uint32 submenu, uint3
         treasure_tally_frame = 0;
     if ((phase == 7 || phase == 3) && message)
         draw_centered_panel_text(message, 124, 1);
-    draw_world_grid(simulation_ms);
-    return prepend_clear_quad(frame_page);
+    return 0;
 }
 
 uint32 decode_pause_map(uint16 *output, uint32 pixels, const PAUSE_MAP_HEADER *image, uint32 bytes, uint16 flags)
@@ -863,50 +868,40 @@ uint32 show_pause_map(uint32 time, const PAUSE_MAP_HEADER *image, uint32 bytes)
     decoder.flags = collected_map_flags | 1;
     DrawSync(0);
     native_pump();
-    VSync(0);
-    native_pump();
-    uint16 pixels[PAUSE_MAP_WIDTH];
-    for (uint32 row = 0; decoder.remaining; ++row)
+    static uint16 pixels[PAUSE_MAP_HEIGHT][PAUSE_MAP_WIDTH];
+    uint32 rows = 0;
+    while (decoder.remaining)
     {
-        if (row >= PAUSE_MAP_HEIGHT)
+        if (rows >= PAUSE_MAP_HEIGHT)
             return native_missing_value(0x80015FA8, "pause map height");
-        decode_map_row(&decoder, pixels);
-        DrawSync(0);
+        decode_map_row(&decoder, pixels[rows++]);
         native_pump();
-        gpu_load_image_span(&rect, pixels, sizeof(pixels));
-        native_pump();
-        ++rect.y;
     }
-    DrawSync(0);
-    native_pump();
-    pending_frame = drawing_frame;
-    DrawOTag(drawing_frame->order_table);
-    native_pump();
-    DrawSync(0);
-    native_pump();
-    switch_frame_buffer();
-    native_pump();
-    PutDrawEnv(&pending_frame->draw);
-    native_pump();
-    PutDispEnv(&pending_frame->display);
-    native_pump();
-    music_update();
-    DrawSync(0);
-    native_pump();
-    switch_frame_buffer();
-    native_pump();
-    snapshot_controller_flags();
-    native_pump();
+    rect.h = (sint16)rows;
+    hd_page_image(rect);
+    // the map is uploaded into the display page opposite the current draw page
+    int previous = -1;
+    uint64 last = xport_frame();
     for (;;)
     {
-        uint32 pressed = consume_button_edge(active_controls->button[9]);
-        native_pump();
-        if (pressed)
-            break;
+        int enhanced = xport_hd;
+        if (previous != enhanced)
         {
-            snapshot_controller_flags();
-            native_pump();
+            gpu_load_image_span(&rect, pixels, rows * sizeof(pixels[0]));
+            PutDrawEnv(&frame_buffers[1 - frame_page].draw);
+            PutDispEnv(&drawing_frame->display);
+            hd_stage_map(frame_page, enhanced);
+            previous = enhanced;
         }
+        hd_flip_game(frame_page, enhanced);
+        native_pump();
+        uint64 now = xport_frame();
+        if (last == now)
+            continue;
+        last = now;
+        snapshot_controller_flags();
+        if (consume_button_edge(active_controls->button[9]))
+            break;
         music_update();
     }
     if (!paused)

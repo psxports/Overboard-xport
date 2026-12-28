@@ -1,3 +1,4 @@
+#include "hd.h"
 #include <string.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -353,6 +354,7 @@ void draw_game_hud(uint32 time_ms)
         stats = &scene_entry(hud_object)->parts.player;
         if (game_session.player_count == 1 && (sint32)player_roster.objects[0])
         {
+            uint8 *health = gpu_packets.cursor;
             draw_player_health(0, 12, 220, 0);
             snprintf(text, sizeof(text), "%-2d/%-2d", (sint16)stats->treasure, (sint16)level_hud.treasure_count);
             native_pump();
@@ -364,12 +366,14 @@ void draw_game_hud(uint32 time_ms)
             append_text_glyphs(text, ((sint32)(16 * (uint32)HUD_SCALE) | 0xC), 236 - 49 * HUD_SCALE);
             append_textured_rectangle(398, 0, 0, 15, 15, 12, 236 - 53 * HUD_SCALE, 16 * HUD_SCALE, 16 * HUD_SCALE, 0);
             native_pump();
+            hd_anchor(health, -1);
         }
         const uint32 center_y = 20 + 18 * HUD_SCALE;
 
         const uint32 center_x = 369 - 21 * HUD_SCALE;
         if (game_session.player_count == 1)
         {
+            uint8 *compass = gpu_packets.cursor;
             ROTATION_ANGLES camera_angles = view_angles();
             uint32 sample = ((uint16)(0u - camera_angles.yaw) + 8u) >> 4;
             sint32 side = 31 * (sint32)HUD_SCALE;
@@ -387,6 +391,7 @@ void draw_game_hud(uint32 time_ms)
             corners[3].x = (sint16)(x + dx + dy);
             corners[3].y = (sint16)(y - dy + dx);
             append_textured_vertices(394, 0, 0, 31, 31, corners, 0);
+            hd_anchor(compass, 1);
             native_pump();
         }
 
@@ -477,7 +482,9 @@ void draw_game_hud(uint32 time_ms)
     hud_slot = 0;
     if (game_session.player_count < 2)
     {
+        uint8 *inventory = gpu_packets.cursor;
         append_player_hud(0);
+        hd_anchor(inventory, -1);
         native_pump();
     }
     else
@@ -489,7 +496,10 @@ void draw_game_hud(uint32 time_ms)
             {
                 if ((sint32)player_roster.objects[arena_player])
                 {
+                    uint8 *panel = gpu_packets.cursor;
                     draw_arena_player_hud((sint16)arena_player, hud_slot++);
+                    if (game_session.selected_count > 1)
+                        hd_anchor(panel, 2.0f * (hud_slot - 1) / (game_session.selected_count - 1) - 1);
                     native_pump();
                 }
                 ++arena_player;
@@ -645,8 +655,6 @@ uint32 draw_battle_panel(uint32 kind, const char *text, uint32 submenu, uint32 s
 {
     FUNCTION_MARKER(0x80018190, "SLES_008.65");
     uint32 center = (sint32)(256 - height) / 2;
-    draw_current_environment();
-    draw_game_hud(simulation_ms);
     append_draw_mode(0);
     append_solid_quad(0, 0, 384, 256, 80, 60, 44, 1);
     append_draw_mode(2);
@@ -682,8 +690,7 @@ uint32 draw_battle_panel(uint32 kind, const char *text, uint32 submenu, uint32 s
     }
     if (kind == 7 && text)
         draw_centered_panel_text(text, 124, 1);
-    draw_world_grid(simulation_ms);
-    return prepend_clear_quad(frame_page);
+    return 0;
 }
 
 uint32 draw_frame_rate(void)

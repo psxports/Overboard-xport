@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "loading.h"
+#include "hd.h"
 #include "scene_matrices.h"
 #include "native_heap.h"
 #include "archive_files.h"
@@ -130,6 +131,7 @@ static void loading_vsync(void)
             loading.done = 1;
     }
     ++loading.tick;
+    hd_show_image((PSX_RECT){0, frame_page ? 256 : 0, 384, 256});
 }
 
 static char loading_label[] = "Loading";
@@ -192,6 +194,8 @@ static sint32 present_loading_screen(void)
     native_pump();
     begin_scene_view();
     prepend_clear_quad(!frame_page);
+    // the parrot copies into this page using MoveImage during loading
+    hd_loading_page(frame_page);
     uint32 width = measure_loading_label();
     draw_small_text(loading_label, 192 - width / 2, 166);
     while (frame_pending)
@@ -206,6 +210,8 @@ static sint32 present_loading_screen(void)
     native_pump();
     frame_pending = 1;
     begin_scene_view();
+    // build the animation sheet offscreen while keeping the caption visible
+    hd_loading_page(1 - frame_page);
     draw_small_text(loading_label, 234, 196);
     append_sprite(1550, 0, 0, 32, 64, 0, 0, 0);
     append_sprite(1551, 0, 0, 16, 32, 135, 193, 0);
@@ -290,6 +296,8 @@ static uint32 upload_startup_image(RESOURCE_SLOT *resource)
     const void *pixels = resource->block->data + 20;
     if (!pixels)
         return native_missing_value(0x80016B88, "startup pixels");
+    hd_begin_page();
+    hd_page_image(rect);
     gpu_load_image_span(&rect, pixels, 196608);
     native_pump();
     return memory_release_reference(resource);
@@ -317,6 +325,7 @@ static sint32 upload_countdown_image(RESOURCE_SLOT *resource)
     if (!pixels)
         return native_missing_value(0x80016FC4, "countdown pixels");
     gpu_load_image_span(&rect, pixels, 327680);
+    hd_show_image((PSX_RECT){0, 0, 640, 256});
     native_pump();
     DrawSync(0);
     native_pump();

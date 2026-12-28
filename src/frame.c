@@ -1,3 +1,4 @@
+#include "hd.h"
 #include <stdlib.h>
 #include <stdint.h>
 
@@ -103,7 +104,7 @@ void frame_present(void)
         frame_callback();
         native_pump();
     }
-    DrawOTag(pending_frame->order_table);
+    hd_draw_page((uint32)(pending_frame - frame_buffers));
     native_pump();
 }
 

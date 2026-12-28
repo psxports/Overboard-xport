@@ -189,6 +189,12 @@ MATRIX light_directions;
 MATRIX model_lighting;
 uint32 scene_light_count;
 static MATRIX light_colors;
+
+const MATRIX *scene_light_colors(void)
+{
+    return &light_colors;
+}
+
 sint16 menu_light[3], menu_fill_light[3];
 const sint16 loading_light[3] = {-16384, 0, 0};
 

@@ -1,3 +1,4 @@
+#include "hd.h"
 #include "sprite_packets.h"
 #include "session.h"
 #include "fixed_angles.h"
@@ -25,6 +26,7 @@ uint32 append_fade_quad(uint32 intensity)
     *previous = old_link & 0xFF000000 | gpu_packet_link((uintptr)packet);
     setPolyF4(poly);
     setSemiTrans(poly, 1);
+    hd_anchor(packet, 2);
     setRGB0(poly, intensity, intensity, intensity);
     setXY4(poly, 0, 0, 384, 0, 0, 256, 384, 256);
     poly->tag = poly->tag & 0xFF000000 | old_link & 0x00FFFFFF;
@@ -71,6 +73,8 @@ uint32 append_solid_quad(uint32 x, uint32 y, uint32 width, uint32 height, uint32
     gpu_packets.cursor = packet + sizeof(*poly);
     gpu_packets.tail = (uint32 *)packet;
     *previous = old_link & 0xFF000000 | gpu_packet_link((uintptr)packet);
+    if (!x && width == display_width)
+        hd_anchor(packet, 2);
     setPolyF4(poly);
     setSemiTrans(poly, flags & 1u);
     uint32 right = x + width;
@@ -406,6 +410,7 @@ static uint32 append_gradient_packet(uint32 intensity, uint8 *end)
     *previous = old_tag & 0xFF000000 | gpu_packet_link((uintptr)packet);
     setPolyG4(poly);
     setSemiTrans(poly, 1);
+    hd_anchor(packet, 2);
     setRGB0(poly, intensity, intensity, intensity);
     setRGB1(poly, intensity, intensity, intensity);
     setRGB2(poly, 0, 0, 0);

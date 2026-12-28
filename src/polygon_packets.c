@@ -10,6 +10,7 @@
 #include "actor_slots.h"
 #include "game_camera.h"
 #include "frame.h"
+#include "hd.h"
 #include "world_grid.h"
 #include "native_cd_toc.h"
 #include "results.h"
@@ -34,6 +35,7 @@ sint32 draw_mesh_polygons(const MODEL_DRAW *draw)
     FUNCTION_MARKER(0x8003aa8c, "SLES_008.65");
     if (!scene_clip.nesting)
         gpu_packets.tail = mesh_order_head();
+    uint32 pose = hd_pose(draw);
     GPU_PACKET_QUEUE local = {.cursor = gpu_packets.cursor, .tail = gpu_packets.tail};
     uint32 saved_tag = *local.tail;
     const uint16 *order = mesh_buffers.sequence.order;
@@ -100,7 +102,10 @@ sint32 draw_mesh_polygons(const MODEL_DRAW *draw)
         {
             flags = flags & 0xFFF8 | 1;
         }
+        uint8 *packet = local.cursor;
         emit_material_face(&local, xy, face.count, flags, material, &normals[index].normal, vertex_normals, FACE_PROJECTED);
+        if (local.cursor != packet)
+            hd_face(pose, &face, flags, packet, &normals[index].normal);
     }
     gpu_packets.cursor = local.cursor;
     gpu_packets.tail = local.tail;
@@ -395,7 +400,10 @@ uint32 draw_indexed_model(const MODEL_DRAW *draw)
         uint32 *head = mesh_order_head();
         gpu_packets.tail = head;
         uint32 old_link = *head;
+        uint8 *packet = gpu_packets.cursor;
         mesh_draw_indexed(xy, material, 1);
+        if (!(mesh_state.object_flags & 0x3f) && gpu_packets.cursor != packet)
+            hd_face(hd_polygon_pose(draw, origin, &lighting), face, flags | mesh_state.set_flags, packet, &resource->planes[polygon_index].normal);
         native_pump();
         head = gpu_packets.tail;
         restore_h = scene_clip.scaled_focal_length;
@@ -546,7 +554,7 @@ static uint32 finish_shaded(void *packet, uint32 flags, uint32 count)
     return getcode(packet);
 }
 
-void mesh_draw_clipped(const PROJECTED_VERTEX *vertices, MESH_EDGE *first, uint32 color, const FACE_MATERIAL *material)
+void mesh_draw_clipped(uint32 pose, const PROJECTED_VERTEX *vertices, MESH_EDGE *first, uint32 color, const FACE_MATERIAL *material)
 {
     FUNCTION_MARKER(0x8003D20C, "SLES_008.65");
     const MODEL_PLANE *normals = mesh_buffers.descriptor->planes;
@@ -577,6 +585,7 @@ void mesh_draw_clipped(const PROJECTED_VERTEX *vertices, MESH_EDGE *first, uint3
             xy[i] = vertices[indices[i]].xy;
         }
         flags = active_polygon_flags;
+        uint8 *packet_start = gpu_packets.cursor;
         if (format == 1)
         {
             uint32 white = quad && flags & 0x4000;
@@ -610,6 +619,7 @@ void mesh_draw_clipped(const PROJECTED_VERTEX *vertices, MESH_EDGE *first, uint3
             }
             write_texture(packet, flags, count, xy, uv, page, tint);
         }
+        hd_clipped_face(pose, vertices, indices, count, (flags & ~7u) | format, page, packet_start);
         cursor += quad ? 2 : 1;
     }
 }

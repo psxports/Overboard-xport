@@ -1,3 +1,4 @@
+#include <string.h>
 #include "movies.h"
 #include "native_heap.h"
 #include "frame.h"
@@ -14,7 +15,9 @@
 static void movie_play(const char *path)
 {
     FUNCTION_MARKER(0x8008D0D8, "MOVIE.BIN");
-    sint32 result = xport_fmv_play(path);
+    // the 240 pixel logo uses a 256 pixel scanout on both display pages
+    static const XportFmvPresentation logo = {.width = 256, .height = 240, .video_x = 8, .controllers = 1, .skip_buttons = PADstart | PADRdown};
+    sint32 result = !strcmp(path, "DATA/FMV/LOGO.STR") ? xport_fmv_play_presented(path, 0, 0, &logo) : xport_fmv_play(path);
     sint32 mounted = native_cd_files_init();
     snapshot_controller_flags();
     if (!mounted || result < 0)

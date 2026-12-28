@@ -29,6 +29,7 @@ APP_SOURCES := \
     ../../game_clock.c \
     ../../game_main.c \
     ../../grid_effects.c \
+    ../../hd.c \
     ../../heap_blocks.c \
     ../../hud.c \
     ../../level_session.c \

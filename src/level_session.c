@@ -14,6 +14,7 @@
 #include "psx_spu.h"
 #include "game_clock.h"
 #include "frame.h"
+#include "hd.h"
 #include "psx.h"
 #include "heap_blocks.h"
 #include "xport.h"
@@ -264,6 +265,7 @@ static sint32 prepare_level_round(void)
     player_inputs[0].packet = 0;
     player_inputs[1].packet = 0;
     simulation_ms = 0;
+    hd_water_reset();
     last_light_tick_ms = 0;
     round_state.frame_count = 0;
     round_state.game_over = 0;
@@ -309,7 +311,7 @@ static uint32 reset_level_triggers(void)
     return 0;
 }
 
-static sint32 run_gameplay_frame(void)
+static sint32 run_gameplay_frame(int enhanced, int last)
 {
     FUNCTION_MARKER(0x80023e70, "SLES_008.65");
     sint32 transition;
@@ -366,17 +368,15 @@ static sint32 run_gameplay_frame(void)
     }
     update_texture_animations();
     update_sound_voices();
-    while (frame_pending)
-    {
-        native_pump();
-    }
-
     DrawSync(0);
     native_pump();
     pending_frame = drawing_frame;
+    if (last)
+        hd_stage_game(frame_page, enhanced, NULL);
+    else
+        hd_skip_page(frame_page);
     switch_frame_buffer();
     native_pump();
-    frame_pending = 1;
     if (!(sint8)game_session.demo && scene_entry(player_roster.objects[0])->parts.state != 23 && !transition)
         transition = check_pause_request();
     if ((sint32)round_state.level_complete == 1)
@@ -439,6 +439,7 @@ static uint32 unload_level_resources(void)
     music_set_volume(0);
     music_pause_or_stop();
     native_pump();
+    hd_release_level();
     release_packet_pages();
     release_world_map_reference();
     reset_texture_layout();
@@ -447,6 +448,52 @@ static uint32 unload_level_resources(void)
     purge_unlocked_blocks();
     uint32 result = start_configured_sound();
     actor_schedule.event_offset = 0;
+    return result;
+}
+
+static sint32 play_round(void)
+{
+    if (frame_pending)
+        frame_present();
+    game_clock_seed();
+    hd_history(0);
+    int enhanced = xport_hd;
+    sint32 result = run_gameplay_frame(enhanced, 1);
+    while (!result)
+    {
+        if (!hd_drawable())
+        {
+            native_pump();
+            game_clock_seed();
+            hd_history(0);
+            continue;
+        }
+        hd_flip_game(1 - frame_page, enhanced);
+        native_pump();
+        if (enhanced != xport_hd)
+        {
+            enhanced = xport_hd;
+            game_clock_seed();
+            hd_history(0);
+            hd_stage_game(1 - frame_page, enhanced, NULL);
+            continue;
+        }
+        uint32 pending = game_clock_pending();
+        for (uint32 i = 0; i < pending; ++i)
+        {
+            uint32 epoch = game_clock_step();
+            hd_history(1);
+            result = run_gameplay_frame(enhanced, i + 1 == pending);
+            if (result || game_clock_changed(epoch))
+            {
+                hd_history(0);
+                if (!result)
+                    hd_stage_game(1 - frame_page, enhanced, NULL);
+                break;
+            }
+        }
+    }
+    hd_resume_scanout();
     return result;
 }
 
@@ -466,10 +513,7 @@ uint32 run_game_session(void)
             do
             {
                 restore_round_camera();
-                do
-                {
-                    frame_result = run_gameplay_frame();
-                } while (!frame_result);
+                frame_result = play_round();
                 {
                     stop_round_audio();
                     native_pump();

@@ -134,8 +134,18 @@ uint32 tick_rocking_ship(uint32 object, uint32 context, uint32 time)
         start_actor_fall(object, time);
     else
     {
-        update_actor_rocking(object, time);
+        SCENE_ENTRY *entry = scene_entry(object);
         ACTOR_HEADING *parameters = actor_heading(object);
+        if (entry->parts.type == 158 && entry->shape)
+        {
+            // retain the wave parameters before impact damping for the render pose
+            SCENE_SHAPE *shape = scene_shape(entry->shape);
+            shape->beacon_time = time;
+            shape->beacon_phase = entry->parts.rocking.phase;
+            shape->beacon_gain = 1.0f + entry->parts.rocking.strength / 64.0f;
+            shape->beacon_heading = parameters->angle;
+        }
+        update_actor_rocking(object, time);
         apply_ship_heading(object, parameters, parameters->speed, scene_entry(object)->node);
         schedule_default_actor_event(object, 0, time + scene_entry(object)->parts.update_period);
     }

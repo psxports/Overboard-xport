@@ -1,3 +1,4 @@
+#include "hd.h"
 #include <stdlib.h>
 
 #include "collision_slots.h"
@@ -311,6 +312,8 @@ static MESH_EDGE *clip_polygon_edges(CLIP_STORAGE *storage, POLYGON_CLIP *polygo
                         point->needs_projection = 128;
                         if (edge->pending)
                             edge->pending |= 0x80;
+                        const CLIP_POINT *a = edge->first;
+                        const CLIP_POINT *b = edge->second;
                         if (include_view)
                         {
                             clip_queue.operations[plane_index].intersect(edge, point);
@@ -318,6 +321,14 @@ static MESH_EDGE *clip_polygon_edges(CLIP_STORAGE *storage, POLYGON_CLIP *polygo
                         }
                         else
                             intersect_model_plane(edge, point);
+                        // use the same directed edge fraction as the material attributes
+                        float amount = edge->denominator ? (float)edge->numerator / edge->denominator : 0;
+                        if (!edge->changed)
+                            amount = 1 - amount;
+                        for (uint32 axis = 0; axis < 3; ++axis)
+                        {
+                            point->local[axis] = a->local[axis] + amount * (b->local[axis] - a->local[axis]);
+                        }
                         uint32 either = edge->first->mask | edge->second->mask;
                         edge->both = edge->first->mask & edge->second->mask;
                         uint32 both = edge->both;
@@ -442,6 +453,10 @@ static void project_polygon_edges(PROJECTED_VERTEX *vertices, MESH_EDGE *first_e
             }
             PROJECTED_VERTEX *vertex = &vertices[count++];
             vertex->xy = point->xy;
+            for (uint32 axis = 0; axis < 3; ++axis)
+            {
+                vertex->local[axis] = point->local[axis];
+            }
             if (active_polygon_flags & 6)
             {
                 const MESH_ATTRIBUTE *attribute = selected == 1 ? edge->start : edge->end;
@@ -459,19 +474,31 @@ static void project_polygon_edges(PROJECTED_VERTEX *vertices, MESH_EDGE *first_e
         native_missing_value(0x8003D20C, "incomplete polygon projection");
 }
 
-static void draw_visible_face(const MESH_FACE *face)
+static void draw_visible_face(const MESH_FACE *face, uint32 pose)
 {
     uint32 xy[4];
     for (uint32 i = 0; i < face->count; ++i)
     {
         xy[i] = mesh_buffers.sequence.points[face->vertices[i]].xy;
     }
+    uint8 *packet = gpu_packets.cursor;
     mesh_draw_indexed(xy, &face->material, 0);
+    if (!(mesh_state.object_flags & 0x3f) && gpu_packets.cursor != packet)
+        hd_face(pose, face, (active_polygon_flags | mesh_state.set_flags) & mesh_state.keep_flags, packet, &mesh_buffers.descriptor->planes[active_polygon_index].normal);
 }
 
 uint32 mesh_draw_view_clipped(const MODEL_RESOURCE *object, const MODEL_DRAW *draw)
 {
     FUNCTION_MARKER(0x8003DF98, "SLES_008.65");
+    uint32 pose = hd_pose(draw);
+    for (uint32 i = 0; i < mesh_state.vertex_count; ++i)
+    {
+        const SVECTOR *v = &mesh_buffers.sequence.vertices[i];
+        float *local = mesh_buffers.sequence.points[i].local;
+        local[0] = v->vx;
+        local[1] = v->vy;
+        local[2] = v->vz;
+    }
     CLIP_STORAGE storage = {0};
     uint32 previous_state = 0;
     if (!scene_clip.nesting)
@@ -574,7 +601,7 @@ uint32 mesh_draw_view_clipped(const MODEL_RESOURCE *object, const MODEL_DRAW *dr
             if (!any || max_x - min_x < 1023 && max_y - min_y < 500 && !(any & 0x7000))
             {
                 count = scene_clip.vertex_count;
-                draw_visible_face(&face);
+                draw_visible_face(&face, pose);
                 continue;
             }
         }
@@ -591,7 +618,7 @@ uint32 mesh_draw_view_clipped(const MODEL_RESOURCE *object, const MODEL_DRAW *dr
             if (!any)
             {
                 count = scene_clip.vertex_count;
-                draw_visible_face(&face);
+                draw_visible_face(&face, pose);
                 continue;
             }
         }
@@ -671,7 +698,7 @@ uint32 mesh_draw_view_clipped(const MODEL_RESOURCE *object, const MODEL_DRAW *dr
         project_polygon_edges(projected, first_edge, project_view_intersection);
         if ((sint32)(gpu_packets.limit - gpu_packets.cursor) < (sint32)(scene_clip.vertex_count << 6))
             return close_mesh_chain(&storage, saved_tag, 1);
-        mesh_draw_clipped(projected, first_edge, color, material);
+        mesh_draw_clipped(pose, projected, first_edge, color, material);
         if ((sint32)(gpu_packets.limit - gpu_packets.cursor) < (sint32)(remaining << 6))
             return close_mesh_chain(&storage, saved_tag, 1);
     }
@@ -773,6 +800,15 @@ static void project_object_intersection(CLIP_POINT *point)
 uint32 mesh_draw_object_clipped(const MODEL_RESOURCE *object, const MODEL_DRAW *draw)
 {
     FUNCTION_MARKER(0x8003F528, "SLES_008.65");
+    uint32 pose = hd_pose(draw);
+    for (uint32 i = 0; i < mesh_state.vertex_count; ++i)
+    {
+        const SVECTOR *v = &mesh_buffers.sequence.vertices[i];
+        float *local = mesh_buffers.sequence.points[i].local;
+        local[0] = v->vx;
+        local[1] = v->vy;
+        local[2] = v->vz;
+    }
     CLIP_STORAGE storage = {0};
     uint32 previous_state = 0;
     if (!scene_clip.nesting)
@@ -858,7 +894,7 @@ uint32 mesh_draw_object_clipped(const MODEL_RESOURCE *object, const MODEL_DRAW *
         if (!any)
         {
             count = scene_clip.vertex_count;
-            draw_visible_face(&face);
+            draw_visible_face(&face, pose);
             continue;
         }
         all = 0xFFFFFFFF;
@@ -918,7 +954,7 @@ uint32 mesh_draw_object_clipped(const MODEL_RESOURCE *object, const MODEL_DRAW *
         project_polygon_edges(projected, first_edge, project_object_intersection);
         if ((sint32)(gpu_packets.limit - gpu_packets.cursor) < (sint32)(scene_clip.vertex_count << 6))
             return close_mesh_chain(&storage, saved_tag, 1);
-        mesh_draw_clipped(projected, first_edge, color, material);
+        mesh_draw_clipped(pose, projected, first_edge, color, material);
         if ((sint32)(gpu_packets.limit - gpu_packets.cursor) < (sint32)(remaining << 6))
             return close_mesh_chain(&storage, saved_tag, 1);
     }

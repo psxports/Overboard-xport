@@ -1,3 +1,4 @@
+#include "hd.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -93,7 +94,7 @@ static sint32 configure_terrain_scale(void)
     FUNCTION_MARKER(0x800427AC, "SLES_008.65");
     terrain_scale = (SHORT_VECTOR){0};
     native_pump();
-    sint32 width = (sint16)scene_viewport.screen_width;
+    sint32 width = (sint16)scene_viewport.screen_width + 2 * hd_margin();
     sint32 height = (sint16)scene_viewport.screen_height;
     sint32 numerator = (sint32)((uint32)(height < width ? height : width) << 16) >> 2;
     sint32 depth = scene_clip.focal_length * 2 & 65535;

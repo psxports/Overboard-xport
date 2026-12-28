@@ -307,6 +307,8 @@ static uint32 init_shape_tree(uint32 shape, uint32 owner, SCENE_TREE_CURSOR *cur
     SCENE_SHAPE *model = calloc(1, sizeof(*model));
     if (!model)
         abort();
+    static uint32 generation;
+    model->generation = ++generation;
     record->geometry = model;
     model->model = file.model;
     model->node_id = file.node_id;

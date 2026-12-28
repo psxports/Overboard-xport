@@ -38,6 +38,11 @@ typedef struct
 
 extern GAME_CLOCK game_clock;
 
+void game_clock_seed(void);
+uint32 game_clock_pending(void);
+uint32 game_clock_step(void);
+int game_clock_changed(uint32 epoch);
+float game_clock_phase(void);
 void game_clock_reset(void);
 uint32 game_clock_read(void);
 sint32 game_clock_pause(void);

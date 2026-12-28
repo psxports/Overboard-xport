@@ -5,6 +5,7 @@
 #include "xport.h"
 #include "session.h"
 #include "frame.h"
+#include "hd.h"
 #include "actor_slots.h"
 #include "game_clock.h"
 #include "actors.h"
@@ -705,11 +706,12 @@ static POLY_FT4 sea_surface;
 
 static uint32 sea_clip_side(XY a, XY b, XY c, XY d)
 {
-    if (a.x < 0 && b.x < 0 && c.x < 0 && d.x < 0)
+    sint32 margin = hd_margin();
+    if (a.x < -margin && b.x < -margin && c.x < -margin && d.x < -margin)
         return 1;
     if (a.y < 0 && b.y < 0 && c.y < 0 && d.y < 0)
         return 2;
-    if (a.x > (sint32)viewport_width && b.x > (sint32)viewport_width && c.x > (sint32)viewport_width && d.x > (sint32)viewport_width)
+    if (a.x > (sint32)viewport_width + margin && b.x > (sint32)viewport_width + margin && c.x > (sint32)viewport_width + margin && d.x > (sint32)viewport_width + margin)
         return 3;
     if (a.y > (sint32)viewport_height && b.y > (sint32)viewport_height && c.y > (sint32)viewport_height && d.y > (sint32)viewport_height)
         return 4;
@@ -902,10 +904,14 @@ static uint32 sea_draw_quad(XY a, XY b, XY c, XY d, uint32 scrolling, uint32 til
     if (scrolling)
     {
         uint32 result = append_sea_tile(a, b, c, d, (sint32)tile);
+        if (!result)
+            hd_water_tile((const POLY_FT4 *)gpu_packets.tail, (sint32)x, (sint32)z, -SEA_STEP);
         native_pump();
         return (uint16)result == 0;
     }
     uint32 visible = (uint16)append_sea_surface(a, b, c, d) == 0;
+    if (visible)
+        hd_water_tile((POLY_FT4 *)gpu_packets.tail, (sint32)x, (sint32)z, SEA_STEP);
     if (center || visible)
     {
         if (!draw_sea_cell((sint32)x, (sint32)z) && !center)
@@ -1002,6 +1008,7 @@ static void sea_draw_grid(uint32 x, uint32 z, uint32 scrolling, uint32 tile)
 void draw_sea_grid(void)
 {
     FUNCTION_MARKER(0x80051974, "SLES_008.65");
+    hd_water_sample(grid_sample_time);
     if (!grid_heading)
         return;
     initialize_sea_surface();

@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "frame.h"
+#include "hd.h"
 #include "psx.h"
 #include "xport.h"
 #include "game_camera.h"
@@ -244,6 +245,7 @@ sint32 begin_scene_view(void)
     scene_clip.projection_z = (uint32)((uint16)((sint16)scene_clip.scaled_focal_length) >> 1) + (uint32)10;
     scene_clip.far_z = (uint32)(far_product >> 14);
     gpu_packets.cursor = (uint8 *)packet_pages[frame_page != 0];
+    hd_begin_page();
     gpu_packets.limit = gpu_packets.cursor + gpu_packets.page_bytes - 196;
     ClearOTag(drawing_frame->order_table, 8);
     native_pump();
@@ -398,7 +400,10 @@ void project_model_vertices(const MODEL_RESOURCE *model)
             for (uint32 i = 0; i < lengths[part]; ++i)
             {
                 if (cached[part])
+                {
                     xy[cursor] = cached[part][i];
+                    hd_terrain_read(cursor, cached[part] + i);
+                }
                 else
                 {
                     input[0] = model_vertex(cursor);
@@ -461,13 +466,25 @@ void project_model_vertices(const MODEL_RESOURCE *model)
         for (uint32 i = 0; i < lengths[part]; ++i)
         {
             if (to_right && part <= 2)
+            {
                 *--to_right = xy[cursor];
+                hd_terrain_write(cursor, to_right);
+            }
             if (to_bottom && part >= 2 && part <= 4)
+            {
                 *--to_bottom = xy[cursor];
+                hd_terrain_write(cursor, to_bottom);
+            }
             if (to_left && part >= 4 && part <= 6)
+            {
                 *--to_left = xy[cursor];
+                hd_terrain_write(cursor, to_left);
+            }
             if (to_top && (part == 0 || part >= 6))
+            {
                 *--to_top = xy[cursor];
+                hd_terrain_write(cursor, to_top);
+            }
             ++cursor;
         }
     }
