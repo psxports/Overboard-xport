@@ -2,6 +2,7 @@
 #define SOUND_H
 
 #include "xport.h"
+#include "heap_blocks.h"
 
 typedef struct
 {
@@ -76,7 +77,6 @@ sint32 sound_shutdown(void);
 uint32 sound_stop_all(void);
 sint32 sound_tick(void);
 uint32 sound_stop_voice(uint32 voice);
-uint32 sound_stop_voice_masked(uint32 voice, uint32 mask);
 uint32 sound_play_resource(uint32 handle, uint32 level, uint32 pan, uint32 separation, uint32 pitch, uint32 flags, uint32 tracked);
 uint32 sound_adjust_pitch(uint32 voice, uint32 pitch);
 sint32 sound_adjust_volume(uint32 voice, sint32 multiplier);
@@ -84,10 +84,8 @@ uint32 sound_play_at_node(uint32 sound, uint32 volume, uint32 pitch, uint32 node
 void sound_update_at_node(uint32 voice, uint32 node, uint32 volume, uint32 time);
 uint32 sound_play_once(uint32 sample, uint32 volume, uint32 pan, uint32 separation, uint32 pitch_multiplier, uint32 flags);
 sint32 sound_play_tracked(sint32 sample, uint32 volume, sint32 pan, sint32 separation, sint32 pitch_multiplier, sint32 flags);
-uint32 sound_play_linked(uint32 parent, uint32 sample, uint32 volume, uint32 pan,
-    uint32 mode, uint32 pitch_multiplier, uint32 flags, uint32 enabled);
+uint32 sound_play_linked(uint32 parent, uint32 sample, uint32 volume, uint32 pan, uint32 mode, uint32 pitch_multiplier, uint32 flags, uint32 enabled);
 uint32 sound_stop(uint32 voice);
-uint32 sound_stop_with_mask(uint32 voice, uint32 mask);
 sint32 sound_set_pan(uint32 index, sint32 pan);
 uint32 sound_set_separation(uint32 index, uint32 separation);
 uint32 sound_set_volume(uint32 index, uint32 volume);
@@ -99,4 +97,11 @@ uint32 sound_mix_surround(uint32 sound_slot);
 uint32 start_configured_sound(void);
 uint32 update_sound_voices(void);
 sint32 fade_music_volume(uint32 steps);
+
+uint32 enable_audio_processing(void);
+uint32 apply_sound_mode(uint32 mode);
+uint32 set_reverb_depth_byte(uint32 value);
+uint32 upload_sound_resource(RESOURCE_SLOT *resource);
+uint32 reset_sound_processing(void);
+
 #endif

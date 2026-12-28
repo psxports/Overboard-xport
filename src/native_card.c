@@ -1,9 +1,11 @@
-#include "session.h"
-#include "native_card.h"
-#include "psx.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+
+#include "native_card.h"
+#include "weapons.h"
+#include "session.h"
+#include "psx.h"
 
 typedef struct
 {
@@ -39,11 +41,8 @@ typedef struct
     SAVE_RECORD progress;
 } SAVE_FILE;
 
-_Static_assert(sizeof(SAVE_RECORD) == 376 && sizeof(SAVE_FILE) == 760, "OBSV v1 size");
-_Static_assert(offsetof(SAVE_RECORD, level) == 33 && offsetof(SAVE_RECORD, owned) == 38 &&
-               offsetof(SAVE_RECORD, ammo) == 64 && offsetof(SAVE_RECORD, health) == 78 &&
-               offsetof(SAVE_RECORD, button) == 80 && offsetof(SAVE_RECORD, arena_weapon_level) == 340 &&
-               offsetof(SAVE_RECORD, arena_ammo) == 354 && offsetof(SAVE_RECORD, valid) == 369, "OBSV v1 layout");
+typedef char CHECK_OBSV_V1_SIZE[(sizeof(SAVE_RECORD) == 376 && sizeof(SAVE_FILE) == 760) ? 1 : -1];
+typedef char CHECK_OBSV_V1_LAYOUT[(offsetof(SAVE_RECORD, level) == 33 && offsetof(SAVE_RECORD, owned) == 38 && offsetof(SAVE_RECORD, ammo) == 64 && offsetof(SAVE_RECORD, health) == 78 && offsetof(SAVE_RECORD, button) == 80 && offsetof(SAVE_RECORD, arena_weapon_level) == 340 && offsetof(SAVE_RECORD, arena_ammo) == 354 && offsetof(SAVE_RECORD, valid) == 369) ? 1 : -1];
 
 /* preserve unclassified profile bytes across loads */
 static uint8 profile_prefix[33];
@@ -123,34 +122,50 @@ static void save_restore_record(const SAVE_RECORD *input)
     }
 }
 
-static sint32 ob_native_read_save(SAVE_FILE *data)
+static sint32 native_read_save(SAVE_FILE *data)
 {
     sint32 size = xport_load(data, sizeof(SAVE_FILE));
-    if (size == 0) return 0;
+    if (size == 0)
+        return 0;
     if (size != sizeof(SAVE_FILE) || memcmp(data->magic, "OBSV\1\0\0\0", 8) != 0)
     {
         fprintf(stderr, "Overboard: Cannot read game save (%d)\n", size);
         return -1;
     }
+    const SAVE_RECORD *records[] = {&data->profile, &data->progress};
+    for (uint32 i = 0; i < 2; ++i)
+    {
+        for (uint32 weapon = 0; weapon < WEAPON_TYPES; ++weapon)
+        {
+            if (records[i]->weapon_level[weapon] >= WEAPON_LEVELS)
+                return -1;
+            if (records[i]->arena_weapon_level[weapon] > WEAPON_LEVELS)
+                return -1;
+            if (weapon >= PLAYER_WEAPONS && records[i]->arena_weapon_level[weapon])
+                return -1;
+        }
+    }
     return 1;
 }
 
-sint32 ob_native_save_game(void)
+sint32 native_save_game(void)
 {
     SAVE_FILE data;
     memcpy(data.magic, "OBSV\1\0\0\0", sizeof(data.magic));
     save_encode_record(&data.profile, 0);
     save_encode_record(&data.progress, game_session.level);
     sint32 result = xport_save(&data, sizeof(data));
-    if (result != 1) fprintf(stderr, "Overboard: Cannot write game save\n");
+    if (result != 1)
+        fprintf(stderr, "Overboard: Cannot write game save\n");
     return result;
 }
 
-static sint32 ob_native_restore_save(sint32 resume)
+static sint32 native_restore_save(sint32 resume)
 {
     SAVE_FILE data;
-    sint32 result = ob_native_read_save(&data);
-    if (result != 1) return result;
+    sint32 result = native_read_save(&data);
+    if (result != 1)
+        return result;
     save_restore_record(&data.profile);
     if (resume)
     {
@@ -159,13 +174,12 @@ static sint32 ob_native_restore_save(sint32 resume)
     return 1;
 }
 
-sint32 ob_native_load_game(void)
+sint32 native_load_game(void)
 {
-    return ob_native_restore_save(1);
+    return native_restore_save(1);
 }
 
-sint32 ob_native_load_profile(void)
+sint32 native_load_profile(void)
 {
-    return ob_native_restore_save(0);
+    return native_restore_save(0);
 }
-

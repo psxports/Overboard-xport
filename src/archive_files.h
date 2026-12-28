@@ -1,19 +1,16 @@
-#ifndef OB_ARCHIVE_FILES_H
-#define OB_ARCHIVE_FILES_H
+#ifndef ARCHIVE_FILES_H
+#define ARCHIVE_FILES_H
+
+#include "heap_blocks.h"
 #include "xport.h"
 
 uint32 archive_reset(void);
-uint32 archive_close(uint32 index);
-uint32 archive_seek(uint32 index, uint32 offset, uint32 origin);
-uint32 archive_size(uint32 index);
-uint32 archive_read(uint32 destination, uint32 bytes, uint32 index);
-uint32 archive_cache_release(void);
+void archive_cache_release(void);
 uint32 archive_cache_allocate(uint32 kib);
 uint32 archive_cache_default(void);
-uint32 archive_read_sectors(uint32 frame, uint32 destination, uint32 sectors);
-extern uint32 resource_pin_depth;
 sint32 open_resource_directory(void);
-uint32 read_resource_block(uint32 handle);
+uint32 read_resource_block(RESOURCE_SLOT *handle);
+
 enum
 {
     STARTUP_DIRECTORY = 4748,
@@ -23,4 +20,13 @@ enum
 };
 
 uint32 install_resource_directory(uint16 identifier);
+
+RESOURCE_SLOT *texture_resource_slot(uint32 identifier);
+uint32 swap_bytes(uint32 value);
+RESOURCE_SLOT *acquire_resource(RESOURCE_SLOT *handle);
+RESOURCE_SLOT *acquire_resource_by_id(uint32 identifier);
+uint32 discard_resource(RESOURCE_SLOT *handle);
+sint32 ensure_resource_loaded(RESOURCE_SLOT *handle);
+uint32 load_resource_list(RESOURCE_SLOT *handle);
+
 #endif

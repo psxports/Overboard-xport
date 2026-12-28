@@ -1,10 +1,27 @@
+#include <string.h>
+
 #include "navigation.h"
 #include "world_grid.h"
 #include "profiler.h"
 #include "native_runtime.h"
-#include <string.h>
+#include "actors.h"
+#include "psx.h"
+#include "session.h"
+#include "heap_blocks.h"
+#include "scene_matrices.h"
+#include "xport.h"
+#include "sprite_packets.h"
+#include "fixed_angles.h"
+#include "actor_lifecycle.h"
+#include "ship_ai.h"
 
-enum { SIDE = 21, CENTER = 10, CELLS = SIDE * SIDE, DISTANCES = CELLS };
+enum
+{
+    SIDE = 21,
+    CENTER = 10,
+    CELLS = SIDE * SIDE,
+    DISTANCES = CELLS
+};
 
 typedef struct
 {
@@ -42,7 +59,7 @@ void navigation_reset(void)
 static PATH_GRID *navigation_layer(uint32 layer)
 {
     if (layer >= TERRAIN_LAYERS)
-        ob_native_missing(0x800A36A0u, TERRAIN_LAYERS, layer);
+        native_missing(0x800A36A0, TERRAIN_LAYERS, layer);
     return &paths.layers[layer];
 }
 
@@ -60,9 +77,9 @@ static PATH_GRID *navigation_start(uint32 layer)
 
 static sint32 navigation_height(sint32 x, sint32 z)
 {
-    uint32 sample = (uint32)((z + paths.offset_z) * TERRAIN_STRIDE + x + paths.offset_x);
+    uint32 sample = (z + paths.offset_z) * TERRAIN_STRIDE + x + paths.offset_x;
     if (sample >= TERRAIN_STRIDE * TERRAIN_STRIDE)
-        ob_native_missing(0x800A36A0u, TERRAIN_STRIDE * TERRAIN_STRIDE, sample);
+        native_missing(0x800A36A0, TERRAIN_STRIDE * TERRAIN_STRIDE, sample);
     return terrain_window.heights[sample];
 }
 
@@ -76,7 +93,7 @@ static void navigation_enqueue(sint32 threshold, sint32 depth, PATH_GRID *grid, 
     }
     grid->distance[x][z] = (sint8)(depth + 1);
     if (paths.tail >= CELLS)
-        ob_native_missing(0x800A3574u, CELLS, paths.tail);
+        native_missing(0x800A3574, CELLS, paths.tail);
     paths.queue[paths.tail++] = (PATH_CELL){(sint16)x, (sint16)z, (sint16)(depth + 1)};
     paths.queue[paths.tail].distance = -1;
 }
@@ -122,9 +139,9 @@ static void navigation_link(sint32 distance, sint32 x, sint32 z)
 {
     FUNCTION_MARKER(0x800A4900, "GAME.BIN");
     if ((uint32)distance >= DISTANCES)
-        ob_native_missing(0x800A4900u, DISTANCES, (uint32)distance);
+        native_missing(0x800A4900, DISTANCES, (uint32)distance);
     if (paths.count >= 2 * CELLS)
-        ob_native_missing(0x800A4900u, 2 * CELLS, paths.count);
+        native_missing(0x800A4900, 2 * CELLS, paths.count);
     paths.links[paths.count] = (PATH_LINK){(sint16)x, (sint16)z, paths.heads[distance]};
     paths.heads[distance] = (sint16)paths.count++;
 }
@@ -161,7 +178,7 @@ static void navigation_neighbors(PATH_GRID *grid, sint32 distance, sint32 x, sin
 uint32 navigation_scan(uint32 layer)
 {
     FUNCTION_MARKER(0x800A419C, "GAME.BIN");
-    game_profiler.flags |= 128u;
+    game_profiler.flags |= 128;
     if (paths.first == 127)
         return 127;
     PATH_GRID *grid = navigation_layer((uint32)(sint16)layer);
@@ -177,14 +194,14 @@ uint32 navigation_scan(uint32 layer)
             }
         }
     }
-    game_profiler.flags &= ~128u;
+    game_profiler.flags &= ~128;
     return game_profiler.flags;
 }
 
 static uint32 navigation_propagate(PATH_GRID *grid, uint32 flags, sint32 distance)
 {
     FUNCTION_MARKER(0x800A43DC, "GAME.BIN");
-    game_profiler.flags = flags | 128u;
+    game_profiler.flags = flags | 128;
     if (distance == 127)
         return 127;
     for (; distance <= paths.last; ++distance)
@@ -197,7 +214,7 @@ static uint32 navigation_propagate(PATH_GRID *grid, uint32 flags, sint32 distanc
             index = navigation_next(distance, index);
         }
     }
-    game_profiler.flags &= ~128u;
+    game_profiler.flags &= ~128;
     return game_profiler.flags;
 }
 
@@ -220,7 +237,7 @@ static void navigation_ray(PATH_GRID *grid, sint32 x, sint32 z, sint32 dx, sint3
 static void navigation_seed(PATH_GRID *grid)
 {
     FUNCTION_MARKER(0x800A3834, "GAME.BIN");
-    game_profiler.flags |= 64u;
+    game_profiler.flags |= 64;
     navigation_ray(grid, 9, 10, -1, 0, 0);
     navigation_ray(grid, 11, 10, 1, 0, 0);
     navigation_ray(grid, 10, 9, 0, -1, 0);
@@ -298,7 +315,7 @@ static void navigation_seed(PATH_GRID *grid)
             }
         }
     }
-    game_profiler.flags &= ~64u;
+    game_profiler.flags &= ~64;
 }
 
 uint32 navigation_build(uint32 height, uint32 layer)
@@ -335,7 +352,7 @@ static sint32 navigation_run(sint32 x, sint32 z, sint32 dx, sint32 dz, sint32 ex
         if ((uint32)x >= SIDE || (uint32)z >= SIDE)
             break;
         sint32 value = grid->distance[x][z];
-        if (value < 0 || !((mode == -1 && value < expected) || (mode == 1 && expected < value)))
+        if (value < 0 || !(mode == -1 && value < expected || mode == 1 && expected < value))
             break;
         ++count;
         expected = value;
@@ -368,4 +385,205 @@ sint32 navigation_choose(uint32 x, uint32 z, uint32 *target_x, uint32 *target_z,
     navigation_direction = direction;
     *target_z += 3 * dz[direction];
     return best;
+}
+
+uint32 actor_target_init(void)
+{
+    FUNCTION_MARKER(0x80097E04, "GAME.BIN");
+    player_target.fixed = 0;
+    steering_target.fixed = 1;
+    slot_target.fixed = 1;
+    return 1;
+}
+
+uint32 sample_player_position(uint32 object, uint32 time)
+{
+    FUNCTION_MARKER(0x80092190, "GAME.BIN");
+    if (game_session.player_count != 1)
+        return 1;
+    PICKUP_TRACKER *tracker = &scene_entry(object)->parts.tracker;
+    actor_measure_target(object, &player_target, time);
+    ACTOR_SLOT *slot = require_actor_slot(object);
+    uint32 equal = player_target.x == slot->placement.position.x;
+    if (equal != 0)
+    {
+        equal = player_target.y == slot->placement.position.y;
+        if (equal != 0)
+        {
+            equal = player_target.z == slot->placement.position.z;
+        }
+    }
+    if (equal != 0)
+    {
+        uint32 result = tracker->pickup != 0;
+        if (result != 0)
+            return result;
+        result = tracker->stationary_samples + 1;
+        tracker->stationary_samples = (uint16)result;
+        return result;
+    }
+    tracker->stationary_samples = 0;
+    /* Reload the slot and source before each ordered cache write */
+    slot = require_actor_slot(object);
+    slot->placement.position.x = player_target.x;
+    slot = require_actor_slot(object);
+    slot->placement.position.y = player_target.y;
+    slot = require_actor_slot(object);
+    slot->placement.position.z = player_target.z;
+    return (uint32)(slot - actor_slots) * 104u;
+}
+
+ACTOR_TARGET player_target;
+ACTOR_TARGET slot_target;
+ACTOR_TARGET steering_target;
+
+uint32 actor_measure_target(uint32 object, ACTOR_TARGET *target, uint32 time)
+{
+    FUNCTION_MARKER(0x80097578, "GAME.BIN");
+    if (target->fixed == 0)
+    {
+        uint32 player = player_roster.objects[0];
+        set_object_time(scene_entry(player)->node, time);
+        player = player_roster.objects[0];
+        uint32 motion = scene_entry(player)->node;
+        update_node_position(scene_node(motion), time);
+        target->x = scene_node(motion)->world.x;
+        target->y = scene_node(motion)->world.y;
+        target->z = scene_node(motion)->world.z;
+    }
+    ACTOR_AI *attributes = &scene_entry(object)->parts.ai;
+    uint32 motion = scene_entry(object)->node;
+    update_node_position(scene_node(motion), time);
+    uint32 x = scene_node(motion)->world.x;
+    uint32 y = scene_node(motion)->world.y;
+    uint32 z = scene_node(motion)->world.z;
+    attributes->position.x = x;
+    attributes->position.y = y;
+    attributes->position.z = z;
+    uint32 heading = (attributes->body_aim & 1u) != 0 ? scene_entry(object)->parts.body_heading : actor_heading(object)->angle;
+    POLAR_VECTOR polar = vector_polar((sint32)(target->z - z), (sint32)(target->x - x));
+    target->angle = (uint16)(polar.angle - heading);
+    target->distance = polar.distance;
+    attributes->in_range = attributes->far_range >= polar.distance ? 1 : 0;
+    uint32 result = target->fixed;
+    if (result == 0)
+    {
+        attributes->player_angle = player_target.angle;
+        result = player_target.distance;
+        attributes->player_distance = result;
+    }
+    return result;
+}
+
+uint32 actor_turn_to_target(uint32 object, const ACTOR_TARGET *target, uint32 mode, uint32 time)
+{
+    FUNCTION_MARKER(0x80097850, "GAME.BIN");
+    sint32 sign = 1;
+    uint32 angle = target->angle;
+    ACTOR_MODEL *state = actor_model(object);
+    uint32 elapsed = time - scene_entry(object)->last_update;
+    if ((uint16)mode == 1)
+        angle -= 32768;
+    if ((uint16)(angle + 32700) > 0xFF78)
+        angle += 60 * ((scene_random15() & 6) - 3);
+    if ((sint16)angle < 0)
+    {
+        sign = -1;
+        angle = -(sint16)angle;
+    }
+    sint32 step = (sint16)(state->motion->turn_rate * elapsed);
+    sint32 magnitude = (sint16)angle;
+    sint32 change;
+    if (magnitude >= step)
+        change = sign * step;
+    else if (magnitude >= step / 2)
+        change = sign * step / 2;
+    else if (magnitude >= step / 4)
+        change = sign * step / 4;
+    else
+        return magnitude != (sint16)target->angle;
+    ACTOR_HEADING *parameters = actor_heading(object);
+    parameters->angle += change;
+    return (sint16)angle != (sint16)target->angle;
+}
+
+uint32 actor_orbit_target(uint32 object, const ACTOR_TARGET *target, uint32 time)
+{
+    FUNCTION_MARKER(0x80097778, "GAME.BIN");
+    ACTOR_AI *ai = &scene_entry(object)->parts.ai;
+    uint32 previous = scene_entry(object)->last_update;
+    uint32 distance = target->distance, angle = target->angle;
+    uint32 limit = ai->near_range, elapsed = time - previous;
+    if (distance < limit && ai->orbit_minimum < distance)
+    {
+        sint32 turn = (sint16)(angle + ((sint16)angle < 0 ? 16384 : -16384));
+        sint32 sign = 1;
+        if (turn < 0)
+        {
+            sign = -1;
+            turn = -turn;
+        }
+        const ACTOR_MOTION *state = actor_model(object)->motion;
+        uint32 step = state->turn_rate * elapsed;
+        sint32 update = (sint16)turn >= (sint32)step;
+        if (!update)
+        {
+            step = state->orbit_rate * elapsed;
+            update = (sint32)step < (sint16)turn;
+        }
+        if (update)
+        {
+            ACTOR_HEADING *parameters = actor_heading(object);
+            parameters->angle += sign * step;
+        }
+    }
+    return (sint16)angle != (sint16)target->angle;
+}
+
+uint32 actor_target_speed_mode(uint32 object, const ACTOR_TARGET *target, uint32 time)
+{
+    FUNCTION_MARKER(0x800997FC, "GAME.BIN");
+    sint32 angle = (sint16)target->angle;
+    if (angle < 0)
+        angle = -angle;
+    uint32 result, mode;
+    if (angle < 12288 && target->distance >= 2501)
+    {
+        result = 1;
+        mode = 0;
+    }
+    else if (angle < 20481)
+    {
+        result = 3;
+        mode = 3;
+    }
+    else
+    {
+        result = 4;
+        mode = 6;
+    }
+    if (time != UINT32_MAX)
+        update_actor_speed_if_ready(object, mode, time);
+    return result;
+}
+
+uint32 target_angle_in_range(uint32 angle, const ACTOR_TARGET *target, uint32 limit)
+{
+    FUNCTION_MARKER(0x800ABF74, "GAME.BIN");
+    sint32 difference = (sint16)angle - (sint16)target->angle;
+    if (difference < 0)
+        difference = -difference;
+    return difference < (sint16)limit;
+}
+
+uint32 approximate_distance_xz(uint32 first_x, uint32 first_z, uint32 second_x, uint32 second_z)
+{
+    FUNCTION_MARKER(0x80099798, "GAME.BIN");
+    uint32 x = first_x - second_x;
+    if ((sint32)x < 0)
+        x = second_x - first_x;
+    uint32 z = first_z - second_z;
+    if ((sint32)z < 0)
+        z = second_z - first_z;
+    return x < z ? z + (x >> 1) : x + (z >> 1);
 }

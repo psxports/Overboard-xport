@@ -1,59 +1,65 @@
-#include "sound.h"
-#include "draft_signatures.h"
-#include "native_runtime.h"
-#include "native_cd_toc.h"
-#include "psx.h"
-#include "psx_spu.h"
 #include <stdio.h>
 #include <string.h>
 
+#include "native_cd_toc.h"
+#include "sound.h"
+#include "heap_blocks.h"
+#include "scene_matrices.h"
+#include "xport.h"
+#include "sprite_packets.h"
+#include "psx.h"
+#include "native_runtime.h"
+#include "psx_spu.h"
+
 static uint8 toc_bcd(uint32 value)
 {
-    return (uint8)(((value / 10u) << 4) | (value % 10u));
+    return (uint8)((value / 10) << 4 | value % 10);
 }
 
 static sint32 toc_position(CdlLOC *position, uint32 frame)
 {
-    uint32 minute = frame / 4500u;
-    if (minute > 99u)
+    uint32 minute = frame / 4500;
+    if (minute > 99)
         return 0;
     position->minute = toc_bcd(minute);
-    position->second = toc_bcd((frame / 75u) % 60u);
-    position->sector = toc_bcd(frame % 75u);
+    position->second = toc_bcd(frame / 75 % 60);
+    position->sector = toc_bcd(frame % 75);
     position->track = 0;
     return 1;
 }
 
-typedef struct OB_DATA_FILE
+typedef struct DATA_FILE
 {
     const char *path;
     uint32 sector;
     uint32 size;
     uint32 sector_bytes;
     uint32 offset;
-} OB_DATA_FILE;
+} DATA_FILE;
 
 #include "native_cd_files.inc"
 
 static FILE *data_stream;
-static const OB_DATA_FILE *data_file;
+static const DATA_FILE *data_file;
 
 static void data_close(void *context)
 {
-
-    if (data_stream) fclose(data_stream);
+    if (data_stream)
+        fclose(data_stream);
     data_stream = NULL;
     data_file = NULL;
 }
 
-static sint32 data_open(const OB_DATA_FILE *file)
+static sint32 data_open(const DATA_FILE *file)
 {
     char path[256];
-    if (data_file == file && data_stream) return 1;
+    if (data_file == file && data_stream)
+        return 1;
     data_close(NULL);
     snprintf(path, sizeof(path), "DATA/%s", file->path);
     data_stream = xport_fopen(path, "rb");
-    if (!data_stream) return 0;
+    if (!data_stream)
+        return 0;
     data_file = file;
     return 1;
 }
@@ -64,23 +70,35 @@ static CdlFILE *data_search(void *context, CdlFILE *result, const char *path)
     size_t length = 0;
     const char *leaf = path;
 
-    while (*path == '/' || *path == '\\') ++path;
+    while (*path == '/' || *path == '\\')
+    {
+        ++path;
+    }
     leaf = path;
     while (*path && *path != ';')
     {
         char c = *path++;
-        if (length + 1u >= sizeof(name)) return NULL;
-        if (c == '\\' || c == '/') { c = '/'; leaf = path; }
-        if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+        if (length + 1u >= sizeof(name))
+            return NULL;
+        if (c == '\\' || c == '/')
+        {
+            c = '/';
+            leaf = path;
+        }
+        if (c >= 'a' && c <= 'z')
+            c -= 'a' - 'A';
         name[length++] = c;
     }
-    if (*path && strcmp(path, ";1") != 0) return NULL;
+    if (*path && strcmp(path, ";1") != 0)
+        return NULL;
     name[length] = 0;
-    for (size_t i = 0; i < sizeof(ob_data_files) / sizeof(ob_data_files[0]); ++i)
+    for (size_t i = 0; i < sizeof(data_files) / sizeof(data_files[0]); ++i)
     {
-        const OB_DATA_FILE *file = &ob_data_files[i];
-        if (strcmp(name, file->path) != 0) continue;
-        if (!data_open(file)) return NULL;
+        const DATA_FILE *file = &data_files[i];
+        if (strcmp(name, file->path) != 0)
+            continue;
+        if (!data_open(file))
+            return NULL;
         memset(result, 0, sizeof(*result));
         CdIntToPos((sint32)file->sector, &result->pos);
         result->size = file->size;
@@ -92,51 +110,49 @@ static CdlFILE *data_search(void *context, CdlFILE *result, const char *path)
 
 static sint32 data_read(void *context, uint32 sector, uint8 buffer[2352], uint32 *sector_bytes)
 {
-
-    for (size_t i = 0; i < sizeof(ob_data_files) / sizeof(ob_data_files[0]); ++i)
+    for (size_t i = 0; i < sizeof(data_files) / sizeof(data_files[0]); ++i)
     {
-        const OB_DATA_FILE *file = &ob_data_files[i];
+        const DATA_FILE *file = &data_files[i];
         uint32 relative, bytes;
-        if (sector < file->sector) continue;
+        if (sector < file->sector)
+            continue;
         relative = sector - file->sector;
-        if (relative >= (file->size + 2047u) / 2048u) continue;
-        if (!data_open(file)) return 0;
-        if (fseek(data_stream, (long)(file->offset + relative * file->sector_bytes), SEEK_SET) != 0) return 0;
+        if (relative >= (file->size + 2047) / 2048)
+            continue;
+        if (!data_open(file))
+            return 0;
+        if (fseek(data_stream, (long)(file->offset + relative * file->sector_bytes), SEEK_SET) != 0)
+            return 0;
         bytes = file->sector_bytes;
-        if (bytes == 2048u && file->size - relative * 2048u < bytes)
-            bytes = file->size - relative * 2048u;
-        memset(buffer, 0, 2352u);
-        if (xport_fread(buffer + (file->sector_bytes == 2048u ? 24u : 0u), 1u, bytes, data_stream) != bytes) return 0;
+        if (bytes == 2048 && file->size - relative * 2048 < bytes)
+            bytes = file->size - relative * 2048;
+        memset(buffer, 0, 2352);
+        if (xport_fread(buffer + (file->sector_bytes == 2048 ? 24 : 0), 1, bytes, data_stream) != bytes)
+            return 0;
         *sector_bytes = file->sector_bytes;
         return 1;
     }
     /* The transport prefetches past file boundaries before Pause completes */
-    memset(buffer, 0, 2352u);
-    *sector_bytes = 2048u;
+    memset(buffer, 0, 2352);
+    *sector_bytes = 2048;
     return 1;
 }
 
-sint32 ob_native_cd_files_init(void)
+sint32 native_cd_files_init(void)
 {
-    const XPORT_CD_SOURCE source = {NULL, 49988u, data_read, data_search, data_close};
+    const XPORT_CD_SOURCE source = {NULL, 49988, data_read, data_search, data_close};
     return xport_cd_mount_source(&source);
 }
 
-sint32 ob_native_cd_toc_init(void)
+sint32 native_cd_toc_init(void)
 {
     CdlLOC toc[100] = {0};
-    for (uint32 i = 0; i < sizeof(ob_track_frames) / sizeof(ob_track_frames[0]); ++i)
-        if (!toc_position(&toc[i], ob_track_frames[i])) return 0;
+    for (uint32 i = 0; i < sizeof(track_frames) / sizeof(track_frames[0]); ++i)
+    {
+        if (!toc_position(&toc[i], track_frames[i]))
+            return 0;
+    }
     return CdSetToc(toc, 31);
-}
-
-static sint32 audio_track;
-
-sint32 ob_native_cd_audio_track(void)
-{
-    /* Track identity follows the successful native WAV open */
-    /* TODO Observe completion and absolute CD playback position when available */
-    return audio_track;
 }
 
 MUSIC_PLAYBACK music;
@@ -154,7 +170,7 @@ sint32 music_read_toc(void)
             music.positions[i].sector = 0;
         }
     }
-    ob_native_pump();
+    native_pump();
     music.tracks = tracks;
     return tracks;
 }
@@ -163,7 +179,7 @@ uint32 cd_command(uint8 command, void *parameter, sint32 blocking)
 {
     static sint32 pending_track;
     uint32 result;
-    if (command == 2u)
+    if (command == 2)
     {
         CdlLOC toc[100];
         sint32 tracks = CdGetToc(toc);
@@ -173,11 +189,10 @@ uint32 cd_command(uint8 command, void *parameter, sint32 blocking)
             const CdlLOC *position = parameter;
             for (sint32 track = 2; track <= tracks; ++track)
             {
-                if (position->minute == toc[track].minute && position->second == toc[track].second &&
-                    (position->sector == 0 || position->sector == toc[track].sector))
+                if (position->minute == toc[track].minute && position->second == toc[track].second && (position->sector == 0 || position->sector == toc[track].sector))
                 {
                     pending_track = track;
-                    ob_native_pump();
+                    native_pump();
                     return 1;
                 }
             }
@@ -186,28 +201,31 @@ uint32 cd_command(uint8 command, void *parameter, sint32 blocking)
     else if (command == CdlPlay && !parameter && pending_track)
     {
         sint32 track = pending_track;
-        result = (uint32)CdPlay(1, &track, 0);
+        result = CdPlay(0, &track, 0);
         if (result)
-            audio_track = track;
-        ob_native_pump();
+        {
+            pending_track = 0;
+            music.ended = 0;
+        }
+        native_pump();
         return result;
     }
     else if (command == CdlStop)
     {
         pending_track = 0;
-        audio_track = 0;
+        music.ended = 0;
     }
     if (blocking)
-        result = (uint32)CdControlB(command, parameter, NULL);
+        result = CdControlB(command, parameter, NULL);
     else
-        result = CD_cw(command, parameter, NULL, 0u) == 0;
-    ob_native_pump();
+        result = CD_cw(command, parameter, NULL, 0) == 0;
+    native_pump();
     return result;
 }
 
 sint32 music_init(void)
 {
-    FUNCTION_MARKER(0x8001F874u, "SLES_008.65");
+    FUNCTION_MARKER(0x8001F874, "SLES_008.65");
     sint32 result = sound_settings.enabled;
     if (result != 0)
     {
@@ -225,16 +243,17 @@ sint32 music_init(void)
         attr.cd.mix = 1;
         music.flags = 0;
         music.repeat = 0;
+        music.ended = 0;
         attr.cd.reverb = 0;
         attr.cd.volume.left = 0x7FFF;
         attr.cd.volume.right = 0x7FFF;
         SpuSetCommonAttr(&attr);
-        ob_native_pump();
+        native_pump();
         result = sound_settings.reverb_reserved;
         if (result != 0)
         {
             result = SpuSetReverb(1);
-            ob_native_pump();
+            native_pump();
         }
     }
     return result;
@@ -242,10 +261,10 @@ sint32 music_init(void)
 
 sint32 music_play(sint32 track, sint32 repeat)
 {
-    FUNCTION_MARKER(0x8001F9B0u, "SLES_008.65");
+    FUNCTION_MARKER(0x8001F9B0, "SLES_008.65");
     if (!music.enabled)
         return 0;
-    music_set_volume(127u);
+    music_set_volume(127);
     if (track > music.tracks)
         return 1;
     if (track <= 0)
@@ -263,27 +282,20 @@ sint32 music_play(sint32 track, sint32 repeat)
     music.repeat = (uint8)repeat;
     music.selected = track;
     music.state = 1;
-    music.flags |= 2u;
+    music.flags |= 2;
     return music.flags;
 }
 
 uint32 music_update(void)
 {
-    FUNCTION_MARKER(0x8001fc60u, "SLES_008.65");
+    FUNCTION_MARKER(0x8001fc60, "SLES_008.65");
     if (!music.enabled)
         return 0;
-    sint32 track = ob_native_cd_audio_track();
-    if (track <= 0 || track > 99)
-        ob_native_missing(0x8001FC60u, 1u, (uint32)track);
-    if (music.selected >= track)
+    /* a native track ends where the disc would advance to the next track */
+    if (!music.ended || music.state != 1)
     {
-        music.flags |= 2u;
+        music.flags |= 2;
         return music.flags;
-    }
-    if ((music.flags & 3u) == 3u)
-    {
-        music.flags &= 0xFDu;
-        ob_draft_unresolved_call(r_u32(0x80084A4C), 0u);
     }
     if (!music.repeat)
         music_set_volume(0);
@@ -302,12 +314,12 @@ uint32 music_pause_or_stop(void)
     uint32 result = music.enabled;
     if (result)
     {
-        uint32 command = music.state == 1 ? 9 : 8;
+        uint32 command = music.state == 1 ? CdlPause : CdlStop;
         while (cd_command(command, NULL, 1) != 1)
         {
         }
         result = 2;
-        music.state = (uint8)(result);
+        music.state = (uint8)result;
     }
     return result;
 }
@@ -328,7 +340,7 @@ uint32 music_pause(void)
                 {
                 }
                 result = 2;
-                music.state = (uint8)(result);
+                music.state = (uint8)result;
             }
         }
     }
@@ -348,7 +360,7 @@ uint32 music_resume(void)
             {
             }
             result = 1;
-            music.state = (uint8)(result);
+            music.state = (uint8)result;
         }
     }
     return result;

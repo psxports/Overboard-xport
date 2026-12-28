@@ -12,6 +12,9 @@ typedef struct
 typedef struct
 {
     SCENE_POSITION position;
+    MATRIX orientation;
+    SHORT_VECTOR direction;
+    uint32 target_object, heading_object;
     CAMERA_PRESET presets[4];
     uint32 target_x, target_y, target_z;
     uint32 index, flags, distance, height, time, snap;

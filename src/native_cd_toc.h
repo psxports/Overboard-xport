@@ -1,5 +1,5 @@
-#ifndef OB_NATIVE_CD_TOC_H
-#define OB_NATIVE_CD_TOC_H
+#ifndef NATIVE_CD_TOC_H
+#define NATIVE_CD_TOC_H
 #include "psx.h"
 
 typedef struct
@@ -13,6 +13,7 @@ typedef struct
     uint8 enabled;
     uint8 flags;
     uint8 repeat;
+    uint8 ended;
     uint8 state;
 } MUSIC_PLAYBACK;
 
@@ -20,10 +21,11 @@ extern MUSIC_PLAYBACK music;
 sint32 music_read_toc(void);
 void cd_position(sint32 frame, CdlLOC *position);
 uint32 cd_init(void);
-sint32 ob_native_cd_files_init(void);
-sint32 ob_native_cd_toc_init(void);
+sint32 cd_completion(void);
+sint32 cd_read_sectors(uint32 sectors, uint32 *destination);
+sint32 native_cd_files_init(void);
+sint32 native_cd_toc_init(void);
 uint32 cd_command(uint8 command, void *parameter, sint32 blocking);
-sint32 ob_native_cd_audio_track(void);
 sint32 music_init(void);
 sint32 music_play(sint32 track, sint32 repeat);
 uint32 music_update(void);

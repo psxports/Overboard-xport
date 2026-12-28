@@ -2,6 +2,7 @@
 #define SESSION_H
 
 #include "controls.h"
+#include "xport.h"
 
 typedef struct
 {
@@ -14,6 +15,7 @@ typedef struct
 typedef struct
 {
     uint32 arena_mode;
+    uint32 multitap_port;
     uint8 player_count;
     uint8 level;
     uint8 demo;
@@ -44,7 +46,11 @@ typedef struct
     uint32 button[CONTROL_PLAYERS][CONTROL_SAVED_BUTTONS];
 } CHECKPOINT;
 
-enum { CAMPAIGN_LEVELS = 20, LEVEL_CODE_LENGTH = 6 };
+enum
+{
+    CAMPAIGN_LEVELS = 20,
+    LEVEL_CODE_LENGTH = 6
+};
 
 extern const uint8 level_codes[CAMPAIGN_LEVELS][LEVEL_CODE_LENGTH];
 sint32 level_code_match(void);
@@ -56,6 +62,15 @@ extern CHECKPOINT checkpoint;
 extern ARENA_OPTIONS arena_options;
 extern uint32 arena_weapon;
 extern GAME_OPTIONS game_options;
+
+typedef struct
+{
+    uint32 primary;
+    uint32 objects[CONTROL_PLAYERS];
+} PLAYER_ROSTER;
+
+extern PLAYER_ROSTER player_roster;
+void clear_player_slots(void);
 extern GAME_SESSION game_session;
 
 typedef struct
@@ -75,10 +90,13 @@ typedef struct
 } LEVEL_HUD;
 
 extern LEVEL_HUD level_hud;
-extern uint32 pending_actor_slot;
 extern uint32 treasure_tally_frame;
 
 uint32 checkpoint_start_level(void);
 void checkpoint_advance(uint32 level);
+
+void scene_random_seed(uint32 seed);
+uint32 scene_random15(void);
+uint32 continuous_random15(void);
 
 #endif

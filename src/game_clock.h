@@ -3,13 +3,16 @@
 
 #include "xport.h"
 
-enum { GAME_TICKS_PER_SECOND = 14400 };
+enum
+{
+    GAME_TICKS_PER_SECOND = 14400
+};
 
 extern uint32 fps_previous_ms;
 extern uint32 simulation_ms;
 extern uint32 event_time_ms;
 extern uint32 replay_playing;
-extern uint32 replay_recording;
+
 typedef struct GAME_TIMER
 {
     struct GAME_TIMER *next;
@@ -40,5 +43,8 @@ uint32 game_clock_read(void);
 sint32 game_clock_pause(void);
 void game_clock_resume(void);
 void countdown_start(void);
+
+void leave_timer_critical_section(void);
+void enter_timer_critical_section(void);
 
 #endif

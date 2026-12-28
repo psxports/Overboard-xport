@@ -3,7 +3,12 @@
 
 #include "xport.h"
 
-enum { CONTROL_PLAYERS = 5, CONTROL_SAVED_BUTTONS = 13, CONTROL_BUTTONS = 14 };
+enum
+{
+    CONTROL_PLAYERS = 5,
+    CONTROL_SAVED_BUTTONS = 13,
+    CONTROL_BUTTONS = 14
+};
 
 typedef struct
 {
@@ -35,4 +40,8 @@ uint32 controllers_stop(void);
 uint32 controller_multitap(uint32 port);
 uint32 controller_button_held(uint32 index);
 
+uint32 controller_slot_ready(uint32 index);
+uint32 snapshot_controller_flags(void);
+uint32 consume_button_edge(uint32 index);
+uint32 clear_button_edges(void);
 #endif

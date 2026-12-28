@@ -1,29 +1,32 @@
-#include "memory_frontier.h"
+#include <stdlib.h>
+
+#include "native_runtime.h"
+#include "heap_blocks.h"
 #include "psx.h"
 #include "psx_spu.h"
-#include "draft_signatures.h"
-#include "native_runtime.h"
-#include "native_graphics.h"
+#include "scene_matrices.h"
+#include "xport.h"
+#include "sprite_packets.h"
 #include "native_heap.h"
-#include "native_services.h"
 #include "native_timers.h"
 #include "native_cd_toc.h"
 #include "psx_gpu.h"
-#include <stdarg.h>
-#include <stdlib.h>
-#include <string.h>
 
 static uint32 cd_read_events_enabled;
 static uint32 native_cd_read_pending;
 
 static void native_cd_sync_event(uint8 status, uint8 *result)
 {
-    DeliverEvent(0xF0000003u, 0x20u);
+    DeliverEvent(0xF0000003, 0x20);
 }
 
 static void native_cd_ready_event(uint8 status, uint8 *result)
 {
-    DeliverEvent(0xF0000003u, 0x40u);
+    if (status == CdlDataEnd && music.state == 1)
+    {
+        music.ended = 1;
+    }
+    DeliverEvent(0xF0000003, 0x40);
 }
 
 const uint32 xport_cd_ready_callback_address = 0;
@@ -40,42 +43,65 @@ uint32 cd_init(void)
         CdReadyCallback(native_cd_ready_event);
         cd_read_events_enabled = 1;
         native_cd_read_pending = 0;
-        ready = CD_cw(1u, NULL, NULL, 0u) == 0;
+        ready = CD_cw(1, NULL, NULL, 0) == 0;
     }
-    ob_native_pump();
+    native_pump();
     return ready;
 }
 
-const uint32 xport_spu_register_pointer_address = 0x8007633Cu;
+sint32 cd_completion(void)
+{
+    sint32 status = CD_sync(0, NULL);
+    native_pump();
+    return status;
+}
 
-/* Addressable native temporaries occupy unused RAM below the executable */
-static const uint32 scratch_begin = 0x80009000u;
-static uint32 scratch_cursor = 0x80010000u;
-static uint32 scratch_frames[256];
-static uint32 scratch_depth;
-static SVECTOR renderer_vertices[3];
-static sint32 renderer_screen[3];
-static sint32 renderer_depth[3];
+sint32 cd_read_sectors(uint32 sectors, uint32 *destination)
+{
+    CdRead((sint32)sectors, destination, 128);
+    native_cd_read_pending = 1;
+    native_pump();
+    for (;;)
+    {
+        sint32 result = CdReadSync(1, NULL);
+        if (native_cd_read_pending && result <= 0)
+        {
+            native_cd_read_pending = 0;
+            if (cd_read_events_enabled)
+                DeliverEvent(0xF0000003, 0x40);
+        }
+        native_pump();
+        if (result <= 0)
+            return result;
+        VSync(0);
+        native_pump();
+    }
+}
 
-__declspec(noreturn) void ob_native_missing(uint32 target, uint32 expected, uint32 supplied)
+__declspec(noreturn) void native_missing(uint32 target, uint32 expected, uint32 supplied)
 {
     char message[256];
     FILE *log;
     snprintf(message, sizeof(message), "Unimplemented native call %08X (expected args %u, supplied %u)", target, expected, supplied);
     log = xport_fopen("../status/native-repair/last-error.log", "w");
-    if (log) { fputs(message, log); fputc('\n', log); fclose(log); }
+    if (log)
+    {
+        fputs(message, log);
+        fputc('\n', log);
+        fclose(log);
+    }
     fprintf(stderr, "%s\n", message);
     xport_message_error("Overboard! startup failure", message);
     exit(1);
 }
 
-uint32 ob_native_missing_value(uint32 owner, const char *carrier)
+uint32 native_missing_value(uint32 owner, const char *carrier)
 {
     fprintf(stderr, "Missing carrier %s in guest function %08X\n", carrier, owner);
-    ob_native_missing(owner, UINT32_MAX, UINT32_MAX);
+    native_missing(owner, UINT32_MAX, UINT32_MAX);
 }
 
-void ob_native_guest_break(uint32 owner, uint32 code)
+void native_guest_break(uint32 owner, uint32 code)
 {
     char message[128];
     sprintf(message, "Original MIPS BREAK %u in function %08X", code, owner);
@@ -83,218 +109,20 @@ void ob_native_guest_break(uint32 owner, uint32 code)
     exit(1);
 }
 
-void ob_native_runtime_init(void)
+void native_runtime_init(void)
 {
-    ob_native_timers_init();
-    /* Native BIOS event storage lives below the executable load area */
-    xport_guest_fill(0x80008000u, 0u, 32u * 28u);
-    w_u32(0xA0000120u, 0x80008000u);
-    w_u32(0xA0000124u, 32u * 28u);
-    if (!psx_bios_bind_events(0x80008000u, 32u * 28u))
-        ob_native_missing(0x80055884u, 32u, 0u);
+    native_timers_init();
 }
 
-uint32 ob_draft_scratch_acquire(uint32 size)
-{
-    uint32 aligned = (size + 15u) & ~15u;
-    if (aligned < size || aligned > scratch_cursor - scratch_begin || scratch_depth == 256u)
-        ob_native_missing(0x80010000u, 0x7000u, size);
-    scratch_frames[scratch_depth++] = scratch_cursor;
-    scratch_cursor -= aligned;
-    return scratch_cursor;
-}
-
-void ob_draft_scratch_release(uint32 address)
-{
-    if (!scratch_depth || address != scratch_cursor)
-        ob_native_missing(address, scratch_cursor, scratch_depth);
-    scratch_cursor = scratch_frames[--scratch_depth];
-}
-
-static uint32 native_malloc(uint32 size)
-{
-    static uint32 cursor;
-    uint32 base = r_u32(0x80075EA0u);
-    uint32 capacity = r_u32(0x80075EA4u);
-    uint32 aligned = (size + 7u) & ~7u;
-    uint32 result;
-    if (!cursor) cursor = (base + 7u) & ~7u;
-    if (aligned < size || cursor < base || cursor - base > capacity || aligned > capacity - (cursor - base)) return 0u;
-    result = cursor;
-    cursor += aligned;
-    return result;
-}
-
-static uint32 native_call(uint32 target, uint32 argument_count, uint32 *args)
-{
-    uint32 index;
-    uint32 graphics_result;
-    switch (target)
-    {
-        case 0x80058668u:
-            if (argument_count != 3u) ob_native_missing(target, 3u, argument_count);
-            if (!xport_guest_copy(xport_guest_ref(args[0]), xport_guest_ref(args[1]), args[2])) ob_native_missing(target, 3u, argument_count); return args[0];
-        case 0x80059CA8u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            return (uint32)VSync((sint32)args[0]);
-        case 0x8005C064u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            return ob_native_reset_graph(args[0]);
-        case 0x8005C2D4u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            return (uint32)SetGraphDebug((sint32)args[0]);
-        case 0x8005C468u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            SetDispMask((sint32)args[0]); return 0u;
-        case 0x8005C504u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            return (uint32)DrawSync((sint32)args[0]);
-        case 0x8005EE9Cu:
-            if (argument_count != 3u) ob_native_missing(target, 3u, argument_count);
-            if (!xport_guest_fill(args[0], (uint8)args[1], args[2])) ob_native_missing(target, 3u, argument_count); return UINT32_MAX;
-        case 0x8005EEE0u:
-            if (argument_count != 0u) ob_native_missing(target, 0u, argument_count);
-            InitGeom(); return 0u;
-        case 0x80063F68u:
-            if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
-            ob_copy_string(args[0] + (uint32)strlen((const char *)psx_addr(args[0], 1u)), args[1]); return args[0];
-        case 0x80063F78u:
-            if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
-            return (uint32)strcmp((const char *)psx_addr(args[0], 1u), (const char *)psx_addr(args[1], 1u));
-        case 0x80063F88u:
-            if (argument_count != 3u) ob_native_missing(target, 3u, argument_count);
-            return (uint32)strncmp((const char *)psx_addr(args[0], 1u), (const char *)psx_addr(args[1], 1u), args[2]);
-        case 0x80063F98u:
-            if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
-            return ob_copy_string(args[0], args[1]), args[0];
-        case 0x80063FA8u:
-            if (argument_count != 3u) ob_native_missing(target, 3u, argument_count);
-            for (index = 0u; index < args[2]; ++index) { uint8 value = r_u8(args[1]); w_u8(args[0] + index, value); if (value) ++args[1]; } return args[0];
-        case 0x80063FB8u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            return (uint32)strlen((const char *)psx_addr(args[0], 1u));
-        case 0x80063FC8u:
-            if (argument_count != 3u) ob_native_missing(target, 3u, argument_count);
-            if (!xport_guest_copy(xport_guest_ref(args[0]), xport_guest_ref(args[1]), args[2])) ob_native_missing(target, 3u, argument_count); return args[0];
-        case 0x80063FD8u:
-            if (argument_count != 3u) ob_native_missing(target, 3u, argument_count);
-            if (!xport_guest_fill(args[0], (uint8)args[1], args[2])) ob_native_missing(target, 3u, argument_count); return args[0];
-        case 0x80064894u:
-            if (argument_count != 3u) ob_native_missing(target, 3u, argument_count);
-            if (!xport_guest_copy(xport_guest_ref(args[0]), xport_guest_ref(args[1]), args[2])) ob_native_missing(target, 3u, argument_count); return args[0];
-        case 0x80065B60u:
-            if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
-            if (!xport_guest_fill(args[0], 0u, args[1])) ob_native_missing(target, 2u, argument_count); return args[0];
-        case 0x80057CD0u:
-            if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
-            return CdSearchFileGuest(args[0], args[1]);
-        case 0x80058A98u:
-            if (argument_count != 3u) ob_native_missing(target, 3u, argument_count);
-            {
-                sint32 read_result = CdRead((sint32)args[0], (uint32 *)psx_addr(args[1], 1u), (sint32)args[2]);
-                native_cd_read_pending = 1u;
-                return (uint32)read_result;
-            }
-        case 0x80058BA0u:
-            if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
-            {
-                sint32 read_result = CdReadSync((sint32)args[0], args[1] ? (uint8 *)psx_addr(args[1], 1u) : NULL);
-                if (native_cd_read_pending && read_result <= 0)
-                {
-                    native_cd_read_pending = 0u;
-                    if (cd_read_events_enabled)
-                        DeliverEvent(0xF0000003u, 0x40u);
-                }
-                return (uint32)read_result;
-            }
-        case 0x80055894u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            return (uint32)CloseEventPSX(args[0]);
-        case 0x800558A4u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            return (uint32)TestEvent(args[0]);
-        case 0x800558C4u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            return (uint32)DisableEventPSX(args[0]);
-        case 0x80055E7Cu:
-            if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
-            DeliverEvent(args[0], args[1]); return 0u;
-        case 0x80026460u:
-            if (argument_count != 0u) ob_native_missing(target, 0u, argument_count);
-            return ob_memory_init_groups();
-        case 0x8002679Cu:
-            if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
-            return sub_800277D0(r_u32(args[0]) - 40u, args[1] & 0xFFu);
-        case 0x80059EACu:
-            if (argument_count != 0u) ob_native_missing(target, 0u, argument_count);
-            return (uint32)ResetCallback();
-        case 0x80055FD8u:
-            if (argument_count != 2u) ob_native_missing(target, 2u, argument_count);
-            return (uint32)CD_sync((sint32)args[0], args[1] ? (uint8 *)psx_addr(args[1], 8u) : NULL);
-        case 0x80064008u:
-            if (argument_count != 1u) ob_native_missing(target, 1u, argument_count);
-            return native_malloc(args[0]);
-        default:
-            if (ob_native_graphics_call(target, argument_count, args, &graphics_result)) return graphics_result;
-            if (ob_native_heap_call(target, argument_count, args, &graphics_result)) return graphics_result;
-            if (ob_native_services_call(target, argument_count, args, &graphics_result)) return graphics_result;
-            return ob_native_dispatch(target, argument_count, args);
-    }
-}
-
-void ob_native_pump(void)
+void native_pump(void)
 {
     static uint32 running;
-    sint32 frame;
-    if (running || ob_native_timers_dispatching()) return;
-    running = 1u;
-    ob_native_timers_poll();
-    frame = VSync(-1);
-    if (frame < 0) ob_native_missing(0x80059CA8u, 1u, 0u);
+    if (running || native_timers_dispatching())
+        return;
+    running = 1;
+    native_timers_poll();
+    if (VSync(-1) < 0)
+        native_missing(0x80059CA8, 1, 0);
     /* Native VSync polling owns field presentation */
-    running = 0u;
-}
-
-uint32 ob_draft_unresolved_call(uint32 target, uint32 argument_count, ...)
-{
-    uint32 args[16];
-    uint32 index;
-    uint32 result;
-    va_list list;
-    if (argument_count > 16u) ob_native_missing(target, 16u, argument_count);
-    va_start(list, argument_count);
-    for (index = 0u; index < argument_count; ++index) args[index] = va_arg(list, uint32);
-    va_end(list);
-    result = native_call(target, argument_count, args);
-    ob_native_pump();
-    return result;
-}
-
-void ob_draft_gte_load_vertex(uint32 slot, uint32 address)
-{
-    if (slot >= 3u) ob_native_missing(slot, 3u, slot);
-    renderer_vertices[slot].vx = (sint16)r_u16(address);
-    renderer_vertices[slot].vy = (sint16)r_u16(address + 2u);
-    renderer_vertices[slot].vz = (sint16)r_u16(address + 4u);
-    renderer_vertices[slot].pad = (sint16)r_u16(address + 6u);
-}
-
-void ob_draft_gte_command(uint32 opcode)
-{
-    sint32 flags;
-    if ((opcode & 63u) == 0x30u)
-        gte_project3_full_depth(renderer_vertices, renderer_screen, renderer_depth, &flags);
-    else if ((opcode & 63u) == 1u)
-    {
-        renderer_screen[0] = renderer_screen[1];
-        renderer_screen[1] = renderer_screen[2];
-        renderer_depth[2] = gte_project_full_depth(renderer_vertices, &renderer_screen[2], &flags);
-    }
-    else xport_gte_execute(opcode);
-}
-
-void ob_draft_gte_store_data(uint32 reg, uint32 address)
-{
-    if (reg >= 12u && reg <= 14u) w_u32(address, (uint32)renderer_screen[reg - 12u]);
-    else w_u32(address, xport_gte_read_data(reg));
+    running = 0;
 }

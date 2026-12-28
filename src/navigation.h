@@ -30,4 +30,6 @@ uint32 target_angle_in_range(uint32 angle, const ACTOR_TARGET *target, uint32 li
 uint32 actor_target_init(void);
 uint32 approximate_distance_xz(uint32 first_x, uint32 first_z, uint32 second_x, uint32 second_z);
 
+uint32 sample_player_position(uint32 object, uint32 time);
+
 #endif

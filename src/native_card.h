@@ -1,8 +1,8 @@
-#ifndef OB_NATIVE_CARD_H
-#define OB_NATIVE_CARD_H
+#ifndef NATIVE_CARD_H
+#define NATIVE_CARD_H
 #include "xport.h"
 
-sint32 ob_native_save_game(void);
-sint32 ob_native_load_game(void);
-sint32 ob_native_load_profile(void);
+sint32 native_save_game(void);
+sint32 native_load_game(void);
+sint32 native_load_profile(void);
 #endif

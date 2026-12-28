@@ -4,7 +4,11 @@
 #include "xport.h"
 
 /* one turn plus a quarter turn for cosine, including the rounded endpoint */
-enum { ANGLE_QUARTER_SAMPLES = 1024 };
+enum
+{
+    ANGLE_QUARTER_SAMPLES = 1024
+};
+
 extern const sint16 angle_sine_q14[5121];
 
 typedef struct
