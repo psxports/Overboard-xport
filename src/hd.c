@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "actor_lifecycle.h"
+#include "ship_ai.h"
 #include "frame.h"
 #include "hd.h"
 #include "game_clock.h"
@@ -13,6 +15,8 @@
 
 enum
 {
+    WAKE_SIZE = 160,
+    WAKE_CELL = 384,
     SIDE = 64,
     MASK = SIDE - 1,
     DIVISIONS = 4,
@@ -56,7 +60,8 @@ typedef struct
     PSX_RECT image;
     sint32 margin;
     float anchor[PACKET_PAGE_BYTES / 4];
-    float view[11][4];
+    float view[12][4];
+    float wake[WAKE_SIZE][WAKE_SIZE][4];
     uint32 poses, faces;
     POSE pose[MAX_FACES];
     MODEL_FACE face[MAX_FACES];
@@ -416,8 +421,161 @@ static void advance_wave(void)
     }
 }
 
+typedef struct
+{
+    float h, velocity, foam;
+} WAKE_CELL_STATE;
+
+typedef struct
+{
+    uint32 object, serial, time;
+    float x, z;
+} HULL_SAMPLE;
+
+static struct
+{
+    WAKE_CELL_STATE grid[2][WAKE_SIZE][WAKE_SIZE];
+    HULL_SAMPLE hull[ACTOR_SLOT_COUNT];
+    sint32 x, z;
+    uint32 time, current;
+    int ready;
+} wake;
+
+// displace the impact centre down and the surrounding rim up on the same wave grid
+void hd_water_impact(sint32 world_x, sint32 world_z)
+{
+    if (!wake.ready)
+        return;
+    float x = (float)world_x / WAKE_CELL - wake.x;
+    float z = (float)world_z / WAKE_CELL - wake.z;
+    const float radius = 1.6f;
+    for (sint32 j = (sint32)floorf(z) - 5; j <= (sint32)ceilf(z) + 5; ++j)
+    {
+        if (j < 2 || j >= WAKE_SIZE - 2)
+            continue;
+        for (sint32 i = (sint32)floorf(x) - 5; i <= (sint32)ceilf(x) + 5; ++i)
+        {
+            if (i < 2 || i >= WAKE_SIZE - 2)
+                continue;
+            float r2 = ((i - x) * (i - x) + (j - z) * (j - z)) / (radius * radius);
+            float weight = expf(-r2);
+            WAKE_CELL_STATE *cell = &wake.grid[wake.current][j][i];
+            cell->velocity += 0.72f * (r2 - 1) * weight;
+            cell->foam = fminf(1, cell->foam + 1.8f * r2 * weight);
+        }
+    }
+}
+
+// push water out of the hull and leave a trough between two stern crests
+static void displace_hull(float x, float z, float dx, float dz)
+{
+    float travel = sqrtf(dx * dx + dz * dz);
+    if (travel < 0.003f || travel > 3 || x < -5 || z < -5 || x > WAKE_SIZE + 5 || z > WAKE_SIZE + 5)
+        return;
+    float power = fminf(travel, 0.8f);
+    dx /= travel;
+    dz /= travel;
+    for (sint32 j = (sint32)z - 5; j <= (sint32)z + 5; ++j)
+    {
+        if (j < 2 || j >= WAKE_SIZE - 2)
+            continue;
+        for (sint32 i = (sint32)x - 5; i <= (sint32)x + 5; ++i)
+        {
+            if (i < 2 || i >= WAKE_SIZE - 2)
+                continue;
+            float along = (i - x) * dx + (j - z) * dz;
+            float side = fabsf((i - x) * dz - (j - z) * dx);
+            float edge = side - (1.45f - 0.32f * along);
+            float hull = expf(-0.25f * along * along);
+            float crest = expf(-1.6f * edge * edge);
+            WAKE_CELL_STATE *cell = &wake.grid[wake.current][j][i];
+            cell->velocity += 2.0f * power * hull * (0.13f * crest - 0.20f * expf(-side * side));
+            cell->foam = fminf(1, cell->foam + power * hull * crest * 0.42f);
+        }
+    }
+}
+
+// shift the sampling window in whole cells so waves stay fixed in world space
+static void step_wake(sint32 x, sint32 z)
+{
+    const WAKE_CELL_STATE(*src)[WAKE_SIZE] = wake.grid[wake.current];
+    wake.current ^= 1;
+    WAKE_CELL_STATE(*dst)[WAKE_SIZE] = wake.grid[wake.current];
+    memset(dst, 0, sizeof(wake.grid[0]));
+    for (sint32 j = 1; j < WAKE_SIZE - 1; ++j)
+    {
+        sint32 v = j + z - wake.z;
+        if (v < 1 || v >= WAKE_SIZE - 1)
+            continue;
+        for (sint32 i = 1; i < WAKE_SIZE - 1; ++i)
+        {
+            sint32 u = i + x - wake.x;
+            if (u < 1 || u >= WAKE_SIZE - 1)
+                continue;
+            WAKE_CELL_STATE c = src[v][u];
+            float lap = src[v][u - 1].h + src[v][u + 1].h + src[v - 1][u].h + src[v + 1][u].h - 4 * c.h;
+            sint32 a = i < WAKE_SIZE - 1 - i ? i : WAKE_SIZE - 1 - i;
+            sint32 b = j < WAKE_SIZE - 1 - j ? j : WAKE_SIZE - 1 - j;
+            float fade = fminf(1, (a < b ? a : b) * 0.125f);
+            c.velocity = (0.956f * c.velocity + 0.046f * lap) * fade;
+            c.h = (0.992f * c.h + c.velocity) * fade;
+            c.foam *= 0.956f * fade;
+            dst[j][i] = c;
+        }
+    }
+    wake.x = x;
+    wake.z = z;
+}
+
+static void sample_wake(HD_PAGE *page, uint32 time)
+{
+    if (!wake.ready || wake.time != time)
+    {
+        if (wake.ready && time - wake.time > 100)
+            memset(&wake, 0, sizeof(wake));
+        sint32 x = (sint32)floorf((float)(sint32)game_camera.target_x / WAKE_CELL) - WAKE_SIZE / 2;
+        sint32 z = (sint32)floorf((float)(sint32)game_camera.target_z / WAKE_CELL) - WAKE_SIZE / 2;
+        step_wake(x, z);
+        for (const ACTOR_SLOT *slot = actor_schedule.first_active; slot; slot = slot->next_active)
+        {
+            if (!slot->object)
+                continue;
+            const SCENE_ENTRY *entry = scene_entry(slot->object);
+            if (!entry->node || (slot->type != 255 && entry->event.handler != tick_ai_ship))
+                continue;
+            const SCENE_NODE *node = scene_node(entry->node);
+            if (fabsf((float)(sint32)node->world.y) > 1600)
+                continue;
+            float px = (float)(sint32)node->world_precise.x / (256.0f * WAKE_CELL);
+            float pz = (float)(sint32)node->world_precise.z / (256.0f * WAKE_CELL);
+            HULL_SAMPLE *last = &wake.hull[slot - actor_slots];
+            if (wake.ready && last->time == wake.time && last->serial == slot->serial && last->object == slot->object)
+                displace_hull(px - x, pz - z, px - last->x, pz - last->z);
+            *last = (HULL_SAMPLE){slot->object, slot->serial, time, px, pz};
+        }
+        wake.time = time;
+        wake.ready = 1;
+    }
+    page->view[11][0] = (float)wake.x;
+    page->view[11][1] = (float)wake.z;
+    page->view[11][2] = 1.0f / WAKE_CELL;
+    const WAKE_CELL_STATE(*g)[WAKE_SIZE] = wake.grid[wake.current];
+    for (uint32 j = 1; j < WAKE_SIZE - 1; ++j)
+    {
+        for (uint32 i = 1; i < WAKE_SIZE - 1; ++i)
+        {
+            float *cell = page->wake[j][i];
+            cell[0] = g[j][i].h;
+            cell[1] = g[j][i - 1].h - g[j][i + 1].h;
+            cell[2] = g[j - 1][i].h - g[j + 1][i].h;
+            cell[3] = g[j][i].foam;
+        }
+    }
+}
+
 void hd_water_reset(void)
 {
+    memset(&wake, 0, sizeof(wake));
     camera_ready = 0;
     memset(height, 0, sizeof(height));
     tick = 0;
@@ -459,6 +617,7 @@ void hd_water_sample(uint32 time)
 {
     HD_PAGE *page = &pages[frame_page];
     page->sampled = 1;
+    sample_wake(page, time);
     const MATRIX *colors = scene_light_colors();
     for (uint32 i = 0; i < 3; ++i)
     {
@@ -571,12 +730,14 @@ void hd_water_tile(const POLY_FT4 *source, sint32 x, sint32 z, sint32 step)
 // position stores world xz and periodic grid coordinates for water, display xy otherwise
 static const char vertex_shader[] = "layout(location=0) in vec4 aPos;layout(location=1) in vec2 aUV;\n"
                                     "layout(location=2) in vec4 aColor;layout(location=3) in vec4 aNormal;layout(location=4) in vec4 aExtra;layout(location=5) in uvec4 aTex;layout(location=6) in uvec2 aWindow;\n"
-                                    "uniform vec4 uDraw[11];uniform sampler2D uAux0;uniform sampler2D uAux2;\n"
+                                    "uniform vec4 uDraw[12];uniform sampler2D uAux3;uniform sampler2D uAux0;uniform sampler2D uAux2;\n"
                                     "out vec2 vUV;out vec4 vColor;out float vDepth;out vec2 vFog;out vec3 vRay;out vec2 vGrid;\n"
                                     "flat out uvec4 vTex;flat out uint vWindow;out vec2 vPoint;\n"
                                     "void main(){vec2 p=aPos.xy;float w=1.0;vGrid=vec2(0);vRay=vec3(0);\n"
                                     "if((aTex.z&32u)!=0u){vGrid=aPos.zw;float h=texelFetch(uAux0,ivec2(vGrid)&63,0).r;\n"
-                                    "vRay=vec3(aPos.x,h*275.0,aPos.y)-uDraw[1].xyz;\n"
+                                    "ivec2 ij=ivec2(floor(aPos.xy*uDraw[11].z-uDraw[11].xy+0.5));\n"
+                                    "float lift=texelFetch(uAux3,clamp(ij,ivec2(0),textureSize(uAux3,0)-1),0).r;\n"
+                                    "vRay=vec3(aPos.x,h*275.0+lift*65.0,aPos.y)-uDraw[1].xyz;\n"
                                     "vec3 q=vec3(dot(vRay,uDraw[2].xyz),dot(vRay,uDraw[3].xyz),dot(vRay,uDraw[4].xyz));\n"
                                     "w=max(q.z,1.0);p=uDraw[0].zw+vec2(q.x,-q.y)*(uDraw[1].w/w);}\n"
                                     "float depth=0.0;if((aTex.z&128u)!=0u){int id=int(aPos.w);vec4 local=vec4(aPos.xyz+aExtra.yzw,1);\n"
@@ -593,7 +754,7 @@ static const char vertex_shader[] = "layout(location=0) in vec4 aPos;layout(loca
                                     "vTex=aTex;vWindow=aWindow.x|(aWindow.y<<16);vDepth=aExtra.x;vFog=vec2(0);}\n";
 
 // the ray footprint determinant measures concentration of sunlight on the bed
-static const char fragment_shader[] = "uniform vec4 uDraw[11];uniform sampler2D uAux0;uniform sampler2D uAux1;in vec3 vRay;in vec2 vGrid;in vec2 vPoint;\n"
+static const char fragment_shader[] = "uniform vec4 uDraw[12];uniform sampler2D uAux3;uniform sampler2D uAux0;uniform sampler2D uAux1;in vec3 vRay;in vec2 vGrid;in vec2 vPoint;\n"
                                       "flat in uvec4 vTex;flat in uint vWindow;\n"
                                       "uint vidPsxWord(ivec2 p){uvec4 q=uvec4(round(texelFetch(uTex,p,0)*vec4(31,31,31,1)));\n"
                                       "return q.r|(q.g<<5)|(q.b<<10)|(q.a<<15);}\n"
@@ -605,8 +766,12 @@ static const char fragment_shader[] = "uniform vec4 uDraw[11];uniform sampler2D 
                                       "vec2 waves(vec2 p){ivec2 k=ivec2(floor(p));vec2 f=smoothstep(vec2(0),vec2(1),fract(p));\n"
                                       "return mix(mix(slope(k),slope(k+ivec2(1,0)),f.x),mix(slope(k+ivec2(0,1)),slope(k+1),f.x),f.y);}\n"
                                       "const vec3 lightDir=vec3(0.319,0.629,0.708);\n"
-                                      "vec3 surfaceNormal(vec2 g){\n"
-                                      "vec2 s=waves(g)*0.19+waves(g*vec2(3,7))*0.13+waves(g*vec2(8,19))*0.085+waves(g*vec2(17,37))*0.035;\n"
+                                      "vec4 hullWave(){vec2 p=(vRay.xz+uDraw[1].xz)*uDraw[11].z-uDraw[11].xy;\n"
+                                      "p=clamp(p,vec2(0),vec2(textureSize(uAux3,0)-1));ivec2 k=min(ivec2(p),textureSize(uAux3,0)-2);vec2 f=p-vec2(k);\n"
+                                      "return mix(mix(texelFetch(uAux3,k,0),texelFetch(uAux3,k+ivec2(1,0),0),f.x),\n"
+                                      "mix(texelFetch(uAux3,k+ivec2(0,1),0),texelFetch(uAux3,k+1,0),f.x),f.y);}\n"
+                                      "vec3 surfaceNormal(vec2 g,vec4 wake){\n"
+                                      "vec2 s=wake.gb*0.19+waves(g)*0.19+waves(g*vec2(3,7))*0.13+waves(g*vec2(8,19))*0.085+waves(g*vec2(17,37))*0.035;\n"
                                       "return normalize(vec3(s.x,1,s.y));}\n"
                                       "vec2 underwater(vec3 ray,vec3 n){vec3 t=refract(ray,n,0.75);return t.xz/max(-t.y,0.25);}\n"
                                       "vec2 sunRay(vec2 g){vec2 s=waves(g*vec2(4,6))*0.26+waves(g*vec2(9,12))*0.125;\n"
@@ -617,7 +782,7 @@ static const char fragment_shader[] = "uniform vec4 uDraw[11];uniform sampler2D 
                                       "mat2 j=mat2(1.0)+mat2(b-a,c-a)*(d/eps);\n"
                                       "return clamp(1.0/max(abs(determinant(j)),0.24)-1.0,-0.6,3.0);}\n"
                                       "vec3 seabed(){\n"
-                                      "vec3 n=surfaceNormal(vGrid);vec3 ray=normalize(vRay);\n"
+                                      "vec4 wake=hullWave();vec3 n=surfaceNormal(vGrid,wake);vec3 ray=normalize(vRay);\n"
                                       "float depth=clamp(vDepth,0.0,6000.0);vec2 path=underwater(ray,n);\n"
                                       "vec2 bend=(path-underwater(ray,vec3(0,1,0)))*min(depth,3500.0);\n"
                                       "vec3 delta=vec3(bend.x,0,bend.y);\n"
@@ -634,12 +799,14 @@ static const char fragment_shader[] = "uniform vec4 uDraw[11];uniform sampler2D 
                                       "vec3 haze=mix(vec3(0.27,0.36,0.30),vec3(0.035,0.115,0.135),smoothstep(300.0,4800.0,depth));\n"
                                       "return mix(haze,base*(1.0+vec3(0.105,0.125,0.095)*focus),transmission);}\n"
                                       "vec3 sea(){vec3 base=texelFetch(uAux1,ivec2(gl_FragCoord.xy),0).rgb;\n"
-                                      "vec3 n=surfaceNormal(vGrid);vec3 ray=normalize(vRay);vec3 r=reflect(ray,n);\n"
+                                      "vec4 wake=hullWave();vec3 n=surfaceNormal(vGrid,wake);vec3 ray=normalize(vRay);vec3 r=reflect(ray,n);\n"
                                       "float y=max(r.y,0.0);float fresnel=pow(1.0-clamp(-dot(ray,n),0.0,1.0),4.0);\n"
                                       "vec3 sky=mix(vec3(0.86,0.94,1),vec3(0.12,0.47,0.87),sqrt(y));\n"
                                       "vec2 p=r.xz/(0.3+y);float cloud=sin(9.0*p.x+sin(11.0*p.y))+sin(15.0*p.y+sin(8.0*p.x));\n"
                                       "sky=mix(sky,vec3(1,0.98,0.89),0.66*smoothstep(0.45,1.65,cloud));\n"
                                       "float sun=max(dot(r,normalize(lightDir)),0.0);\n"
+                                      "float foam=clamp(wake.a*(0.30+0.17*waves(vGrid*17.0).x)+0.17*max(wake.r,0.0),0.0,0.6);\n"
+                                      "base=mix(base,vec3(0.76,0.94,0.91),foam);\n"
                                       "return mix(base*vec3(1.02,0.99,0.955),sky,0.029+0.10*fresnel)+vec3(0.052*pow(sun,72.0)+1.13*pow(sun,1650.0));}\n"
                                       "void main(){vec2 p=vPoint*gl_FragCoord.w;if(any(lessThan(p,uDraw[5].xy))||any(greaterThanEqual(p,uDraw[5].zw)))discard;\n"
                                       "if((vTex.z&64u)!=0u){ivec2 lo=ivec2(vTex.xy);ivec2 hi=lo+ivec2(vTex.w,vWindow)-1;\n"
@@ -687,7 +854,7 @@ enum
 static struct
 {
     VID_SHADER *shader;
-    VID_TEXTURE *vram, *waves, *poses;
+    VID_TEXTURE *vram, *waves, *wake, *poses;
     VID_GEOMETRY *surface;
     VID_INDEX *topology;
     uint32 tiles, dirty_start, dirty_end, initialized;
@@ -739,6 +906,7 @@ static void hd_shutdown(void)
     vid_target_free(scene.target);
     vid_shader_free(scene.shader);
     vid_tex_free(scene.vram);
+    vid_tex_free(scene.wake);
     vid_tex_free(scene.waves);
     vid_tex_free(scene.poses);
     vid_mesh_free(scene.surface);
@@ -785,6 +953,7 @@ static void prepare_scene(void)
         xport_set_cleanup(hd_shutdown);
         scene.shader = vid_shader_create(vertex_shader, fragment_shader);
         scene.vram = vid_tex_create_fmt(GPU_VRAM_WIDTH, GPU_VRAM_HEIGHT, VID_RGBA5551);
+        scene.wake = vid_tex_create_fmt(WAKE_SIZE, WAKE_SIZE, VID_RGBA32F);
         scene.waves = vid_tex_create_fmt(SIDE, SIDE, VID_RGBA32F);
         scene.poses = vid_tex_create_fmt(6, MAX_FACES, VID_RGBA32F);
         scene.models = vid_mesh_create_16(CACHE_VERTICES);
@@ -794,7 +963,7 @@ static void prepare_scene(void)
             abort();
         scene.target = vid_target_create();
         scene.bottom = vid_target_create();
-        if (!scene.shader || !scene.vram || !scene.waves || !scene.target || !scene.bottom)
+        if (!scene.shader || !scene.vram || !scene.wake || !scene.waves || !scene.target || !scene.bottom)
             abort();
         for (uint32 i = 0; i < MATERIAL_COUNT; ++i)
         {
@@ -805,6 +974,7 @@ static void prepare_scene(void)
             data->shader = scene.shader;
             data->texture = scene.vram;
             data->aux[0] = scene.waves;
+            data->aux[3] = scene.wake;
             data->aux[2] = scene.poses;
             data->depth_test = i >= MATERIAL_SOLID;
             data->depth_write = i == MATERIAL_SOLID || i == MATERIAL_CUTOUT;
@@ -1127,7 +1297,7 @@ static void submit_run(HD_PAGE *page, const DRAW_RUN *run, uint32 material)
         page->view[5][0] -= page->view[7][3];
     if (page->view[5][2] >= display_width)
         page->view[5][2] += page->view[7][3];
-    vid_uniforms(&page->view[0][0], 11);
+    vid_uniforms(&page->view[0][0], 12);
     vid_pass(scene.materials[material]);
     int model = run->layer == LAYER_MODEL;
     int water = run->layer == LAYER_WATER || run->layer == LAYER_SCROLL;
@@ -1286,6 +1456,25 @@ static void present_scene(HD_PAGE *page, float phase)
         else
             memcpy(vid_tex_data(scene.waves), page->field, sizeof(page->field));
         vid_tex_commit(scene.waves);
+        float *output = (float *)vid_tex_data(scene.wake);
+        sint32 dx = (sint32)(page->view[11][0] - previous->view[11][0]);
+        sint32 dz = (sint32)(page->view[11][1] - previous->view[11][1]);
+        if (phase >= 1)
+            memcpy(output, page->wake, sizeof(page->wake));
+        else
+        {
+            for (sint32 j = 0; j < WAKE_SIZE; ++j)
+            {
+                for (sint32 i = 0; i < WAKE_SIZE; ++i)
+                {
+                    const float *current = page->wake[j][i];
+                    const float *old = (uint32)(i + dx) < WAKE_SIZE && (uint32)(j + dz) < WAKE_SIZE ? previous->wake[j + dz][i + dx] : current;
+                    blend_rows(output, old, current, 4, phase);
+                    output += 4;
+                }
+            }
+        }
+        vid_tex_commit(scene.wake);
     }
     if (scene.dirty_start < scene.dirty_end)
     {

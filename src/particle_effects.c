@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 #include "particle_effects.h"
+#include "hd.h"
 #include "session.h"
 #include "native_heap.h"
 #include "collision_slots.h"
@@ -672,6 +673,7 @@ uint32 spawn_water_ring(uint32 node, uint32 size, uint32 time)
     FUNCTION_MARKER(0x800B7FDC, "GAME.BIN");
     EFFECT_REQUEST play = {.basis = identity_q14};
     init_effect_record(node, time, &play);
+    hd_water_impact((sint32)play.position.x, (sint32)play.position.z);
     play.textures = effect_frames_1363;
     play.duration = 1000;
     play.frame_count = 16;
